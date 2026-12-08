@@ -29,7 +29,7 @@
 
 ## 3. Thỏa thuận làm việc nhóm (Team Working Agreement)
 
-- **Công cụ quản lý công việc:** GitHub Projects (`https://github.com/users/em123ngao-arch/projects/1` — các cột: `Backlog`, `Ready`, `In Progress`, `In Review`, `Done`).
+- **Công cụ quản lý công việc:** Atlassian Jira Scrum Board (`https://peak-odoo-ai.atlassian.net/jira/software/projects/PEAK/boards/2` — các cột: `To Do`, `In Progress`, `In Review`, `Done`, mã ticket `PEAK-*`), tham chiếu liên kết PR tại GitHub Projects (`https://github.com/users/em123ngao-arch/projects/1`).
 - **Quy tắc Git & PR:**
   - Không push trực tiếp lên `main`.
   - Mọi PR đều cần tự kiểm tra `git diff` + chạy test thực tế trước khi gửi review.

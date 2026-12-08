@@ -21,7 +21,7 @@
 - **Database:** PostgreSQL
 - **AI Provider / API:** `Google Gemini API`
 - **Runtime / Deployment:** Docker / Docker Compose (đã kiểm chứng trên máy Leader: Docker 29.7.2, Compose v5.5.1) / Bộ cài Odoo 20.0 Community
-- **Project Tracking:** GitHub Projects (`https://github.com/users/em123ngao-arch/projects/1`)
+- **Project Tracking:** Atlassian Jira (`https://peak-odoo-ai.atlassian.net/jira/software/projects/PEAK/boards/2`) · tham chiếu phụ trên GitHub Projects (`https://github.com/users/em123ngao-arch/projects/1`)
 
 ## 3. Architecture Rules
 - Tuân thủ kiến trúc và cấu trúc module đã thống nhất của nhóm.
