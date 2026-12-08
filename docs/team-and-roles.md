@@ -9,7 +9,7 @@
   2. **Đỗ Ngọc Phát** — GitHub: `dongocphat007-ctrl`
   3. **Lâm Chí Vĩ** — GitHub: `lamchivi`
   4. **Nguyễn Duy Quân** — GitHub: `nguyenduyquan0609-cyber`
-- **Project Topic:** `TBD` *(Hạn chốt: trước đầu Buổi 3)*
+- **Project Topic:** `Odoo Community Custom Module — AI Chatbot Tư vấn Khách hàng, Phân tích Cảm xúc & Gợi ý Hành động cho Sales trên CRM` *(Bối cảnh demo mẫu: Thiết bị Công nghệ - Điện máy)*
 
 ---
 
@@ -19,17 +19,17 @@
 
 | STT | Mảng Ownership | Trách nhiệm chính | Người phụ trách (Primary) | Hỗ trợ (Backup) |
 | :---: | :--- | :--- | :--- | :--- |
-| 1 | **Team Leader & Delivery** | Điều phối công việc, theo dõi milestone, deadline, blockers và báo cáo tiến độ | Nguyễn Duy Bảo | `[TBD]` |
-| 2 | **Business & Product** | Khảo sát nghiệp vụ Odoo, xác định user/pain points, phạm vi MVP, Acceptance Criteria | `[TBD]` | `[TBD]` |
-| 3 | **Architecture** | Thiết kế giải pháp, ranh giới module Odoo, ghi nhận quyết định kỹ thuật & trade-offs | `[TBD]` | `[TBD]` |
-| 4 | **Quality & Verification** | Kế hoạch test, kiểm tra Acceptance Criteria, test luồng thực tế, log bug & root cause | `[TBD]` | `[TBD]` |
-| 5 | **Odoo Module, Deployment & Release** | Đảm bảo module cài đặt/nâng cấp sạch, Docker/deploy config, đóng gói & bàn giao | `[TBD]` | `[TBD]` |
+| 1 | **Team Leader & Delivery** | Điều phối công việc, theo dõi milestone, deadline, blockers và báo cáo tiến độ | Nguyễn Duy Bảo | `[Chốt tại D3]` |
+| 2 | **Business & Product** | Khảo sát nghiệp vụ Odoo, xác định user/pain points, phạm vi MVP, Acceptance Criteria | Nguyễn Duy Bảo *(đề xuất topic, chốt phân công tại D3)* | `[Chốt cùng team tại D3]` |
+| 3 | **Architecture** | Thiết kế giải pháp, ranh giới module Odoo, ghi nhận quyết định kỹ thuật & trade-offs | `[Chốt cùng Phát, Vĩ, Quân tại D3]` | `[Chốt tại D3]` |
+| 4 | **Quality & Verification** | Kế hoạch test, kiểm tra Acceptance Criteria, test luồng thực tế, log bug & root cause | `[Chốt cùng Phát, Vĩ, Quân tại D3]` | `[Chốt tại D3]` |
+| 5 | **Odoo Module, Deployment & Release** | Đảm bảo module cài đặt/nâng cấp sạch, Docker/deploy config, đóng gói & bàn giao | `[Chốt cùng Phát, Vĩ, Quân tại D3]` | `[Chốt tại D3]` |
 
 ---
 
 ## 3. Thỏa thuận làm việc nhóm (Team Working Agreement)
 
-- **Công cụ quản lý công việc:** GitHub Projects (các cột: `Backlog`, `Ready`, `In Progress`, `In Review`, `Done`).
+- **Công cụ quản lý công việc:** GitHub Projects (`https://github.com/users/em123ngao-arch/projects/1` — các cột: `Backlog`, `Ready`, `In Progress`, `In Review`, `Done`).
 - **Quy tắc Git & PR:**
   - Không push trực tiếp lên `main`.
   - Mọi PR đều cần tự kiểm tra `git diff` + chạy test thực tế trước khi gửi review.

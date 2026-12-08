@@ -8,20 +8,20 @@
   - Đỗ Ngọc Phát (`dongocphat007-ctrl`)
   - Lâm Chí Vĩ (`lamchivi`)
   - Nguyễn Duy Quân (`nguyenduyquan0609-cyber`)
-- **Project Name:** `[TBD — Chốt trước đầu Buổi 3]`
-- **Business Domain:** `[TBD — Chốt trước đầu Buổi 3]`
+- **Project Name:** `PEAK CRM AI Assistant (Chatbot Tư vấn, Phân tích Cảm xúc & Gợi ý Hành động)`
+- **Business Domain:** `CRM & Sales (Bối cảnh demo: Thương mại Thiết bị Công nghệ - Điện máy)`
 - **Product Type:** Installable Odoo Community Custom Module + AI Chatbot
 - **Odoo Edition:** Community
-- **Odoo Version:** `[TBD]`
-- **Python Version:** `3.13.x` (điều chỉnh theo Odoo target khi chốt)
+- **Odoo Version:** `20.0`
+- **Python Version:** `3.12 / 3.13` *(đồng bộ theo bộ cài Odoo 20.0 Community của nhóm)*
 
 ## 2. Technology Stack
 - **ERP:** Odoo Community
 - **Backend:** Python
 - **Database:** PostgreSQL
-- **AI Provider / API:** `[TBD]`
-- **Runtime / Deployment:** Docker / Docker Compose (đã kiểm chứng trên máy Leader: Docker 29.7.2, Compose v5.5.1)
-- **Project Tracking:** GitHub Projects
+- **AI Provider / API:** `Google Gemini API`
+- **Runtime / Deployment:** Docker / Docker Compose (đã kiểm chứng trên máy Leader: Docker 29.7.2, Compose v5.5.1) / Bộ cài Odoo 20.0 Community
+- **Project Tracking:** GitHub Projects (`https://github.com/users/em123ngao-arch/projects/1`)
 
 ## 3. Architecture Rules
 - Tuân thủ kiến trúc và cấu trúc module đã thống nhất của nhóm.
