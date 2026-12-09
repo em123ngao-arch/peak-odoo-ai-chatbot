@@ -37,7 +37,8 @@ Chi tiết phân công 5 mảng Ownership và thỏa thuận làm việc xem t�
 │   ├── architecture/                 # Tài liệu kiến trúc hệ thống & ADR
 │   ├── testing/                      # Test plan, test report & known issues
 │   └── deployment/                   # Hướng dẫn cài đặt, triển khai & release notes
-└── odoo_addons/                      # Nơi chứa Odoo Community custom module của nhóm
+├── odoo_addons/                      # Nơi chứa Odoo Community custom module của nhóm
+└── report/                           # Tài liệu / slide báo cáo & thuyết trình của nhóm
 ```
 
 ---
