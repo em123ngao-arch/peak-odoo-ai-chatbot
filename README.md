@@ -57,7 +57,8 @@ Chi tiết phân công trách nhiệm và thỏa thuận làm việc xem tại [
 │   └── deployment/                                 # Hướng dẫn cài đặt/triển khai (bổ sung khi code ở Phase Delivery)
 ├── report/
 │   ├── PEAK_Fleet_Transport_AI_Bao_Cao_PreDev.docx # Bản Word báo cáo tổng hợp Pre-Development
-│   └── PEAK_Fleet_Transport_AI_SRS.docx            # Bản Word đặc tả SRS & Ma trận MVP
+│   ├── PEAK_Fleet_Transport_AI_SRS.docx            # Bản Word đặc tả SRS & Ma trận MVP
+│   └── PEAK_Fleet_Transport_AI_Thuyet_Trinh.pptx   # Slide thuyết trình 9 trang (phong cách tối giản)
 └── odoo_addons/                                    # Chứa custom module `peak_fleet_ai` (khởi tạo từ Buổi 5)
 ```
 
