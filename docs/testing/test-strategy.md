@@ -1,0 +1,40 @@
+# Chiến lược Kiểm thử — Testing Strategy (`PEAK Fleet & Transport AI`)
+
+> **Document Owner:** Nguyễn Duy Quân (`@nguyenduyquan0609-cyber` — Quality & Verification)  
+> **Phạm vi tài liệu (Buổi 3 Slide 23 & 25):** Tài liệu này xác định **phương pháp và tiêu chí kiểm chứng cho MVP** trước khi code ở Buổi 5. Báo cáo kết quả thực tế (`test-report.md`) và danh sách lỗi (`known-issues.md`) sẽ được tạo sau khi triển khai ở Phase 5 (S16–S17).
+
+---
+
+## 1. Mục tiêu & Nguyên tắc Kiểm thử
+
+1. **Không bao giờ tin code chạy suông:** Mọi tính năng MVP (`FR-01`..`FR-10`) đều phải có ca kiểm thử cụ thể (cả trường hợp đúng, đầu vào sai, tranh chấp đồng thời, sai phân quyền và lỗi API ngoài).
+2. **Tiết kiệm quota AI khi chạy test tự động:** Unit/Workflow test trên Odoo `TransactionCase` sử dụng **Mock response cho Gemini API** để chạy nhanh, lặp lại ổn định và không tốn quota Free Tier; các lượt test gọi API thật được thực hiện có kiểm soát ở giai đoạn POC và E2E.
+3. **Bằng chứng xác thực:** Khi đánh dấu pass ở Phase 5, bắt buộc ghi lại câu lệnh đã chạy, log kết quả hoặc ảnh chụp UI thực tế.
+
+---
+
+## 2. 5 Tầng Kiểm thử Bắt buộc
+
+| Tầng kiểm thử | Công cụ / Hình thức | Mục tiêu kiểm chứng |
+| :--- | :--- | :--- |
+| **1. Cài đặt & Nâng cấp sạch** | Odoo CLI (`-i peak_fleet_ai`, `-u peak_fleet_ai`) | Bảo đảm XML views, `ir.model.access.csv`, `ir.rule`, seed data nạp sạch không có `ERROR`/`WARNING` nghiêm trọng và không xung đột dependency Community. |
+| **2. Logic Nghiệp vụ & Concurrency (ORM Tests)** | Python `odoo.tests.TransactionCase` | Kiểm tra chặn trùng lịch (đệm `60p`, xuyên đêm), nghỉ phép, xe bảo dưỡng, quy tắc hoàn/phạt cọc (3 mốc giờ), tính vượt km, hoa hồng bắn cuốc, công thức quyết toán và khóa `FOR UPDATE NOWAIT`. |
+| **3. Phân quyền & Bảo mật (`ir.rule` / `ACL`)** | Test đăng nhập theo từng user thuộc 4 nhóm (`Driver`, `Dispatcher`, `Sales`, `Manager`) | Kiểm tra `Driver` đọc chuyến người khác hoặc sửa bảng giá phải bị ném `AccessError`; `Sales` không duyệt được `hr.expense`; không có API key lộ trong log. |
+| **4. Tích hợp AI & Fallback Path** | Mock JSON + Test thủ công Gemini Free Tier | Kiểm tra AI trả đúng giá từ `fleet.route.pricing` (không tự bịa), gợi ý đổi xe/giờ khi hết xe (`reassign_trip`), xử lý JSON hỏng / HTTP `timeout` / key lỗi / ảnh công-tơ-mét mờ bằng form nhập tay dự phòng và `escalate_to_human`. |
+| **5. End-to-End (E2E) trên UI Odoo** | Chạy tay trọn kịch bản 7 bước trên trình duyệt (`localhost:8069`) | Xác thực luồng thực tế liên hoàn giữa các vai trò: Khách chat → Sales duyệt cọc (Gmail) → Điều phối gán & đổi xe hỏng → Tài xế Checklist + Vision Odometer/xăng → Kế toán đối soát tiền mặt & đóng chuyến ra lãi/lỗ. |
+
+---
+
+## 3. Ma trận Kịch bản Kiểm chứng Theo Yêu cầu MVP
+
+| Mã Test | Đối chiếu | Kịch bản kiểm thử (Happy Path + Edge / Failure Cases) | Kết quả kỳ vọng (Pass Criteria) |
+| :--- | :---: | :--- | :--- |
+| `TC-01` | Install | Cài mới trên DB trống & nâng cấp lại sau khi chỉnh view (`-i` / `-u`). | Exit code `0`, các menu Nhà xe hiển thị đủ, không văng lỗi XML/CSV. |
+| `TC-02` | `FR-01` | Manager tạo bảng giá HCM–Vũng Tàu (2N1Đ, 280km, vượt 12.000đ/km); thử nhập giá âm; thử dùng tài khoản Driver sửa giá. | Giá hợp lệ lưu được; giá âm bị `ValidationError`; Driver bị `AccessError`. |
+| `TC-03` | `FR-02`, `FR-03` | Khách nhắn *"alo"* rồi ngưng; khách hỏi xe 7 chỗ thứ 7 (khi có 1 chuyến 1 chiều trùng tuyến về trống); khách chốt đặt kèm tên & SĐT; khách chửi bới (`Negative`). | Nhắn *"alo"* không tạo `crm.lead`; AI trả đúng giá từ DB & gợi ý xe tiện chuyến chiều về; chốt đặt tạo Lead + Báo giá nháp cọc 30%; khiếu nại tắt bot & tạo `mail.activity`. |
+| `TC-04` | `FR-04` | Xác nhận cọc trên Báo giá nháp; kiểm tra 3 case hủy chuyến: trước `10 ngày`, trước `3 ngày`, trước `12 giờ`. | Xác nhận cọc tạo 1 `fleet.trip` & log mail; hoàn/phạt tính đúng `100%` / `50%` / `0%` và giải phóng lịch xe. |
+| `TC-05` | `FR-05` | Gán 2 chuyến cách nhau `30 phút` (< đệm 60p); gán chuyến xuyên đêm chồng lấn; gán tài xế có `hr.leave` đã duyệt; gán xe đang có `maintenance.request`; bắn 2 request confirm cùng lúc trên 1 xe. | Tất cả các case vi phạm bị chặn bằng `ValidationError`/`UserError`; khi chạy đồng thời chỉ có đúng 1 chuyến vào `Confirmed`. |
+| `TC-06` | `FR-06`, `FR-10` | Xe A đang chạy bị báo hỏng → mở `maintenance.request` và gọi `reassign_trip`. | Xe A bị khóa ngay khỏi danh sách xe trống; AI đề xuất xe cùng cỡ hoặc lớn hơn đang rảnh; xác nhận xong chuyển chuyến & gửi mail báo khách. |
+| `TC-07` | `FR-07`, `FR-08` | Tài xế làm Checklist, tải ảnh Odometer đầu `45.000` & cuối `45.320` (vượt 40km) + ảnh hóa đơn xăng `820.000đ`; thử nhập `km_cuối = 44.900`; thử giả lập ảnh mờ / Gemini timeout. | Ảnh rõ hiện tóm tắt chờ 1 chạm → xác nhận tạo `hr.expense` + cộng đúng phụ phí `40 * 12.000 = 480.000đ`; `km_cuối < km_đầu` bị chặn; ảnh mờ/timeout mở form nhập tay hoàn tất được chuyến. |
+| `TC-08` | `FR-09`, `ir.rule` | Tài xế A đăng nhập tìm chuyến của Tài xế B; Kế toán đối soát tiền mặt thu hộ, duyệt chi & đóng chuyến có hoa hồng bắn cuốc `10%`. | Tài xế A chỉ thấy chuyến & phiếu chi của mình; công thức Lãi ròng chuyến khớp chính xác 100%. |
+| `TC-09` | Reliability | Ngắt mạng / đặt `AI_API_KEY` sai / ép Gemini trả chuỗi không phải JSON khi khách đang chat. | Hệ thống không trả lỗi HTTP 500; log lỗi rõ (không lộ key), lưu nguyên tin nhắn và chuyển sang thông báo fallback / Handover. |
