@@ -1,41 +1,56 @@
 # Hồ sơ Nhóm PEAK & Phân công Trách nhiệm
 
-## 1. Thông tin nhóm (Nộp Buổi 2 – D2)
+> **Document Owner:** Nguyễn Duy Bảo (`@em123ngao-arch` — Team Lead & Architecture)  
+> **Cập nhật:** Đã chốt phân công 5 mảng Ownership, Document Owners và 4 luồng code song song cho đề tài **`PEAK Fleet & Transport AI`**.
+
+---
+
+## 1. Thông tin Nhóm
 
 - **Team Name:** PEAK
 - **Team Lead:** Nguyễn Duy Bảo (`@em123ngao-arch`)
-- **Member List (4 thành viên):**
+- **Danh sách Thành viên (4 thành viên):**
   1. **Nguyễn Duy Bảo** — GitHub: `em123ngao-arch`
   2. **Đỗ Ngọc Phát** — GitHub: `dongocphat007-ctrl`
   3. **Lâm Chí Vĩ** — GitHub: `lamchivi`
   4. **Nguyễn Duy Quân** — GitHub: `nguyenduyquan0609-cyber`
-- **Project Topic:** `Odoo Community Custom Module — AI Chatbot Tư vấn Khách hàng, Phân tích Cảm xúc & Gợi ý Hành động cho Sales trên CRM` *(Bối cảnh demo mẫu: Thiết bị Công nghệ - Điện máy)*
+- **Project Topic:** **`PEAK Fleet & Transport AI`** — *Hệ thống Quản lý Điều hành Nhà xe Dịch vụ & Đội xe Tích hợp AI Agent trên Odoo Community*
 
 ---
 
-## 2. Phân công Ownership (5 mảng gợi ý theo Buổi 2)
+## 2. Phân công 5 mảng Ownership Chính (Chốt cho D4–D19)
 
-> Lưu ý: Ownership là đầu mối chịu trách nhiệm chính, không phải ranh giới độc quyền. Mọi thành viên đều là AI-first developer và cùng tham gia code/tích hợp khi được phân công. Nhóm 4 người có thể kiêm nhiệm.
+> Lưu ý: Ownership là đầu mối chịu trách nhiệm chất lượng cuối của mảng đó; mọi thành viên vẫn cùng tham gia viết code/review theo quy trình GitHub Flow để mỗi cá nhân đều có đóng góp rõ ràng trong lịch sử Git.
 
 | STT | Mảng Ownership | Trách nhiệm chính | Người phụ trách (Primary) | Hỗ trợ (Backup) |
 | :---: | :--- | :--- | :--- | :--- |
-| 1 | **Team Leader & Delivery** | Điều phối công việc, theo dõi milestone, deadline, blockers và báo cáo tiến độ | Nguyễn Duy Bảo | `[Chốt tại D3]` |
-| 2 | **Business & Product** | Khảo sát nghiệp vụ Odoo, xác định user/pain points, phạm vi MVP, Acceptance Criteria | Nguyễn Duy Bảo *(đề xuất topic, chốt phân công tại D3)* | `[Chốt cùng team tại D3]` |
-| 3 | **Architecture** | Thiết kế giải pháp, ranh giới module Odoo, ghi nhận quyết định kỹ thuật & trade-offs | `[Chốt cùng Phát, Vĩ, Quân tại D3]` | `[Chốt tại D3]` |
-| 4 | **Quality & Verification** | Kế hoạch test, kiểm tra Acceptance Criteria, test luồng thực tế, log bug & root cause | `[Chốt cùng Phát, Vĩ, Quân tại D3]` | `[Chốt tại D3]` |
-| 5 | **Odoo Module, Deployment & Release** | Đảm bảo module cài đặt/nâng cấp sạch, Docker/deploy config, đóng gói & bàn giao | `[Chốt cùng Phát, Vĩ, Quân tại D3]` | `[Chốt tại D3]` |
+| 1 | **Team Leader & Delivery** | Điều phối tiến độ 15 buổi, quản lý Jira board, gỡ blockers, báo cáo Mentor & điều phối merge PR | **Nguyễn Duy Bảo** | Đỗ Ngọc Phát |
+| 2 | **Business & Product** | Khảo sát nghiệp vụ nhà xe, đặc tả Project Brief, Business Analysis, Use Cases, kiểm soát phạm vi MVP | **Đỗ Ngọc Phát** | Nguyễn Duy Bảo |
+| 3 | **Architecture** | Thiết kế ranh giới Odoo vs AI, thiết kế DB `fleet.trip`/pricing, hợp đồng 8 AI Tools, ADR & review thiết kế | **Nguyễn Duy Bảo** | Lâm Chí Vĩ |
+| 4 | **Quality & Verification** | Chiến lược kiểm thử, Acceptance Criteria, viết Odoo `TransactionCase` & E2E test, rà lỗi `ir.rule` & Root Cause | **Nguyễn Duy Quân** | Đỗ Ngọc Phát |
+| 5 | **Odoo Module, Deployment & Release** | Đảm bảo Docker Compose chạy mượt trên 4 máy, `peak_fleet_ai` cài/nâng cấp sạch (`-i`/`-u`), đóng gói phát hành | **Lâm Chí Vĩ** | Nguyễn Duy Bảo |
 
 ---
 
-## 3. Thỏa thuận làm việc nhóm (Team Working Agreement)
+## 3. Phân chia 4 Luồng Code Song song (`odoo_addons/peak_fleet_ai/`)
 
-- **Công cụ quản lý công việc:** Atlassian Jira Scrum Board (`https://peak-odoo-ai.atlassian.net/jira/software/projects/PEAK/boards/2` — các cột: `To Do`, `In Progress`, `In Review`, `Done`, mã ticket `PEAK-*`), tham chiếu liên kết PR tại GitHub Projects (`https://github.com/users/em123ngao-arch/projects/1`).
+Để giảm tối đa xung đột Git (merge conflicts) trong 15 buổi phát triển (S5–S19), module `peak_fleet_ai` được chia theo 4 vùng code tách biệt:
+
+| Thành viên | Luồng phụ trách chính | Thư mục / Thành phần chịu trách nhiệm |
+| :--- | :--- | :--- |
+| **Lâm Chí Vĩ** | **Hạ tầng Docker, Core `fleet.trip` & Bảo dưỡng** | `docker-compose.yml`, `__manifest__.py`, `models/fleet_trip.py`, `models/fleet_vehicle_ext.py`, `models/hr_employee_ext.py`, `models/maintenance_ext.py`, `views/` (`Calendar`/`Kanban`/`Form` chuyến), `ir.cron` nhắc hạn |
+| **Nguyễn Duy Bảo** | **AI Agent Core & Gemini Integration** | `services/gemini_client.py`, `services/ai_orchestrator.py` (8 Tools, JSON schema validation, fallback timeout), `models/fleet_ai_session.py`, `wizard/trip_reassign_wizard.py`, AI Copilot *(Nâng cao)* |
+| **Đỗ Ngọc Phát** | **Chat UI, Đặt xe, Bảng giá, Cọc & "Bắn cuốc"** | `controllers/chat_controller.py`, `static/src/` (Odoo Chat Widget & Handover UI), `models/fleet_route_pricing.py`, `models/sale_crm_ext.py` (cọc 30%, hủy/hoàn cọc, Gmail xác nhận, bắn cuốc 2 chiều), `report/trip_dispatch_report.xml` (PDF QWeb) |
+| **Nguyễn Duy Quân** | **Tài xế Vision, Quyết toán, Phân quyền & QA** | `wizard/driver_receipt_wizard.py` (xác nhận Odometer/xăng + nhập tay dự phòng), `models/fleet_trip_checklist.py`, `models/hr_expense_ext.py` (tiền mặt tài xế, quyết toán lãi/lỗ, bất thường xăng dầu), `security/` (`ACL` & `ir.rule`), `tests/` & Pivot/Graph báo cáo |
+
+---
+
+## 4. Thỏa thuận Làm việc Nhóm (Team Working Agreement)
+
+- **Công cụ quản lý công việc:** Atlassian Jira (`https://peak-odoo-ai.atlassian.net/jira/software/projects/PEAK/boards/2`) · tham chiếu phụ GitHub Projects (`https://github.com/users/em123ngao-arch/projects/1`).
 - **Quy tắc Git & PR:**
-  - Không push trực tiếp lên `main`.
-  - Mọi PR đều cần tự kiểm tra `git diff` + chạy test thực tế trước khi gửi review.
-  - Cần tối thiểu 1 thành viên khác review & approve trước khi merge.
-- **Quy tắc bảo mật:** Không gửi/lưu API key, mật khẩu hoặc dữ liệu nhạy cảm vào repo hay chat công khai.
-- **Kỷ luật họp & phản hồi:**
-  - Đến văn phòng công ty trước **13:25** (Thứ Ba & Thứ Năm, chuyên cần >= 80%).
-  - Báo trước lên nhóm kèm lý do nếu đi trễ hoặc vắng mặt.
-  - Chủ động phản hồi tin nhắn nhóm để không làm nghẽn tiến độ của các thành viên khác.
+  - Tuyệt đối không push trực tiếp lên `main`; mỗi ticket tạo nhánh `<type>/<issue-id>_<short-name>`.
+  - Tự kiểm tra `git status`, `git diff`, chạy cài đặt/test trên Docker trước khi tạo Pull Request.
+  - Bắt buộc có ít nhất **1 thành viên khác review + approve** trước khi merge vào `main`.
+- **Quy tắc bảo mật & AI:** Không commit `.env`, API key, App Password Gmail hoặc dữ liệu khách hàng thật; mọi thành viên phải đọc hiểu và giải thích được code/tài liệu thuộc phần mình phụ trách (không dùng lý do "AI viết").
+- **Kỷ luật họp & chuyên cần:** Có mặt trước **13:25** (Thứ Ba & Thứ Năm, chuyên cần `>= 80%`); báo trước khi vắng/trễ; phản hồi nhóm kịp thời để không nghẽn phụ thuộc PR của người khác.

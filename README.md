@@ -1,97 +1,125 @@
-# Nhóm PEAK — Chuyên đề Python (Kiến Vua × ITC)
+# Nhóm PEAK — `PEAK Fleet & Transport AI`
 
-Repository làm việc chung của nhóm **PEAK** cho sản phẩm cuối khóa: **Odoo Community custom module cài đặt được, tích hợp AI Chatbot** gắn với nghiệp vụ thực tế.
+Repository làm việc chung của nhóm **PEAK** cho đồ án môn **Chuyên đề Python (Kiến Vua / ANTKING × ITC)**: xây dựng **Odoo Community Custom Module (`peak_fleet_ai`)** tích hợp **AI Agent (Google Gemini API)** phục vụ **Quản lý Điều hành Nhà xe Dịch vụ & Đội xe (4–45 chỗ)**.
 
-> Trạng thái hiện tại: **Đã chốt đề tài `PEAK CRM AI Assistant` (`Odoo 20.0 Community` + `Google Gemini API`) và hoàn tất thiết lập GitHub + Jira (`PEAK`).**
-
----
-
-## 1. Thành viên nhóm PEAK
-
-| STT | Họ và tên | Vai trò | GitHub |
-| :--- | :--- | :--- | :--- |
-| 1 | **Nguyễn Duy Bảo** | Team Lead | [@em123ngao-arch](https://github.com/em123ngao-arch) |
-| 2 | **Đỗ Ngọc Phát** | Thành viên | [@dongocphat007-ctrl](https://github.com/dongocphat007-ctrl) |
-| 3 | **Lâm Chí Vĩ** | Thành viên | [@lamchivi](https://github.com/lamchivi) |
-| 4 | **Nguyễn Duy Quân** | Thành viên | [@nguyenduyquan0609-cyber](https://github.com/nguyenduyquan0609-cyber) |
-
-Chi tiết phân công 5 mảng Ownership và thỏa thuận làm việc xem tại [docs/team-and-roles.md](docs/team-and-roles.md).
+> **Trạng thái hiện tại (Giai đoạn Pre-Development · Tuần D3–D4):** Đã chốt đề tài **PEAK Fleet & Transport AI** và hoàn thiện bộ tài liệu đặc tả, nghiên cứu kỹ thuật, kiến trúc giải pháp, backlog 15 buổi và chiến lược kiểm thử trước khi bắt đầu code module ở Buổi 5.
 
 ---
 
-## 2. Cấu trúc thư mục
+## 1. Thành viên Nhóm & Phân công Sở hữu Tài liệu (Document Owners)
+
+| STT | Thành viên | GitHub | Vai trò Ownership chính | Tài liệu cốt lõi phụ trách |
+| :---: | :--- | :--- | :--- | :--- |
+| 1 | **Nguyễn Duy Bảo** | [@em123ngao-arch](https://github.com/em123ngao-arch) | **Team Leader & Delivery** · **Architecture** | `AGENTS.md`, `docs/team-and-roles.md`, `docs/project-timeline.md`, `docs/architecture/solution-architecture.md`, `docs/architecture/technical-research-and-poc.md` *(phần AI & Kiến trúc)* |
+| 2 | **Đỗ Ngọc Phát** | [@dongocphat007-ctrl](https://github.com/dongocphat007-ctrl) | **Business & Product** | `docs/requirements/topic-discovery.md`, `docs/requirements/business-analysis.md`, `docs/requirements/srs.md` *(phần Yêu cầu & Nghiệp vụ)* |
+| 3 | **Lâm Chí Vĩ** | [@lamchivi](https://github.com/lamchivi) | **Odoo Module, Deployment & Release** | `README.md`, `docs/architecture/technical-research-and-poc.md` *(phần Odoo Models & Docker POC)* |
+| 4 | **Nguyễn Duy Quân** | [@nguyenduyquan0609-cyber](https://github.com/nguyenduyquan0609-cyber) | **Quality & Verification** | `docs/testing/test-strategy.md`, `docs/requirements/srs.md` *(phần Acceptance Criteria & Quy tắc kiểm chứng)* |
+
+Chi tiết phân công trách nhiệm và thỏa thuận làm việc xem tại [docs/team-and-roles.md](docs/team-and-roles.md).
+
+---
+
+## 2. Công nghệ Sử dụng & Giới hạn Phiên bản
+
+| Thành phần | Lựa chọn của nhóm PEAK | Ghi chú |
+| :--- | :--- | :--- |
+| **ERP Platform** | **Odoo Community** (`20.0` mục tiêu · miễn phí 100%) | Slide 7 & 28 Buổi 3 ghi baseline `Odoo 19` Community; nhóm đang kiểm chứng/chốt lại với Mentor dùng `20.0` hay hạ Docker tag `19.0` trước Buổi 5. Không dùng module Enterprise. |
+| **Odoo Community Apps kế thừa** | `fleet`, `hr_fleet`, `maintenance`, `hr`, `hr_holidays`, `hr_expense`, `crm`, `sale_management`, `account`, `mail` | Tránh hoàn toàn Enterprise (`Rental`, `Gantt`, `Planning`, `Helpdesk`, `Payroll`, `Sign`). |
+| **Backend & Database** | Python (`3.12 / 3.13`), PostgreSQL | Giao tiếp dữ liệu qua Odoo ORM; chỉ thêm row lock `FOR UPDATE NOWAIT` tại điểm xác nhận gán chuyến. |
+| **AI Provider** | **Google Gemini API** (`gemini-2.5-flash` Free Tier) | Kết nối qua REST API (`requests` có sẵn) hỗ trợ Function Calling, Structured JSON Output và Vision. |
+| **Email Notification** | Gmail SMTP qua Odoo Mail | Gửi xác nhận đặt xe, lệnh điều xe và cảnh báo hoàn toàn miễn phí. |
+| **Containerization** | Docker & Docker Compose | Hỗ trợ chạy đồng bộ 4 máy cá nhân. |
+
+---
+
+## 3. Cấu trúc Thư mục Dự án
 
 ```text
 .
-├── AGENTS.md                         # Luật dự án & ngữ cảnh chung cho Developer và AI
-├── README.md                         # Tài liệu tổng quan và hướng dẫn sử dụng repo
-├── .gitignore                        # Chặn secret (.env), cache Python, file tạm Odoo/IDE
-├── .env.example                      # Mẫu biến môi trường (không chứa giá trị thật)
-├── DOC/                              # Tài liệu slide bài giảng từ mentor
+├── AGENTS.md                                       # Ngữ cảnh & luật làm việc chung cho Developer và AI
+├── README.md                                       # Tài liệu tổng quan, bảng Owners & hướng dẫn setup
+├── .gitignore                                      # Chặn commit .env, secret keys, cache Python & file tạm Odoo
+├── .env.example                                    # Mẫu biến môi trường cục bộ (không chứa giá trị thật)
+├── DOC/                                            # Tài liệu bài giảng gốc từ Mentor Kiến Vua × ITC
 ├── docs/
-│   ├── team-and-roles.md             # Thông tin nhóm PEAK, ownership và quy ước làm việc
-│   ├── project-timeline.md           # Kế hoạch 19 buổi học & milestones
+│   ├── team-and-roles.md                           # Cơ cấu nhóm, Ownership 4 thành viên & quy ước phối hợp
+│   ├── project-timeline.md                         # Kế hoạch 19 buổi & Development Backlog (Buổi 5–19)
 │   ├── requirements/
-│   │   ├── topic-discovery.md        # Bảng khảo sát 2–3 mảng Odoo trước khi chốt đề tài
-│   │   └── srs-template.md           # Khung đặc tả yêu cầu phần mềm (SRS)
-│   ├── architecture/                 # Tài liệu kiến trúc hệ thống & ADR
-│   ├── testing/                      # Test plan, test report & known issues
-│   └── deployment/                   # Hướng dẫn cài đặt, triển khai & release notes
-├── odoo_addons/                      # Nơi chứa Odoo Community custom module của nhóm
-└── report/                           # Tài liệu / slide báo cáo & thuyết trình của nhóm
+│   │   ├── topic-discovery.md                      # Project Brief & bảng khảo sát so sánh chốt đề tài Nhà xe
+│   │   ├── business-analysis.md                    # Phân tích nghiệp vụ As-Is/To-Be, quy tắc & Swimlane Diagram
+│   │   ├── srs.md                                  # Đặc tả Yêu cầu (Actors, Use Cases, FR/NFR, MVP Matrix, AC)
+│   │   └── d3-mentor-review.md                     # Ghi nhận lịch sử Review D3 trước khi chuyển hướng sang Nhà xe
+│   ├── architecture/
+│   │   ├── technical-research-and-poc.md           # Nghiên cứu Odoo Models, AI Capabilities & Kế hoạch POC
+│   │   └── solution-architecture.md                # Kiến trúc hệ thống, AI Integration Sequence & 8 Tool Specs
+│   ├── testing/
+│   │   └── test-strategy.md                        # Chiến lược kiểm thử MVP, Access Rules & AI Fallback
+│   └── deployment/                                 # Hướng dẫn cài đặt/triển khai (bổ sung khi code ở Phase Delivery)
+├── report/
+│   ├── PEAK_Fleet_Transport_AI_Bao_Cao_PreDev.docx # Bản Word báo cáo tổng hợp Pre-Development
+│   └── PEAK_Fleet_Transport_AI_SRS.docx            # Bản Word đặc tả SRS & Ma trận MVP
+└── odoo_addons/                                    # Chứa custom module `peak_fleet_ai` (khởi tạo từ Buổi 5)
 ```
 
 ---
 
-## 3. Quy trình làm việc Git (GitHub Flow)
+## 4. Hướng dẫn Chuẩn bị Môi trường Phát triển (Development Setup)
 
-Nhóm áp dụng **GitHub Flow** với nhánh `main` là nhánh ổn định:
+> **Lưu ý hiện trạng:** Hiện tại đang ở tuần Pre-Development (chuẩn bị tài liệu trước Buổi 5). Bộ file `docker-compose.yml` và skeleton `odoo_addons/peak_fleet_ai/` sẽ được tạo ở mốc **S4–S5 (POC & Module Foundation)** ngay sau khi Mentor duyệt Readiness Gate.
 
-1. **Ticket:** Nhận task từ bảng **Jira `PEAK`** (`https://peak-odoo-ai.atlassian.net/jira/software/projects/PEAK/boards/2`, ghi rõ mục tiêu và Acceptance Criteria).
-2. **Pull mới nhất & Tạo nhánh:**
-   ```bash
-   git checkout main
-   git pull origin main
-   git checkout -b feat/PEAK-01_mo-ta-ngan
-   ```
-   Tiền tố nhánh: `feat/`, `fix/`, `docs/`, `chore/`, `test/`, `refactor/` kèm mã ticket Jira `PEAK-<số>`.
-3. **Load Context:** Mở repo bằng IDE/AI assistant và đảm bảo AI đọc [AGENTS.md](AGENTS.md).
-4. **Plan & Approve:** Với task sửa `> 2` file hoặc chạm logic/DB/API, thống nhất kế hoạch trước khi sửa code.
-5. **Implement & Test:** Code theo quy ước, chạy lint/test thật trên máy.
-6. **Review Diff:** Tự chạy `git status` và `git diff` kiểm tra không lọt secret hay file ngoài phạm vi.
-7. **Commit & Push nhánh:**
-   ```bash
-   git add <files>
-   git commit -m "feat: mô tả ngắn gọn thay đổi"
-   git push -u origin feat/PEAK-01_mo-ta-ngan
-   ```
-8. **Pull Request:** Mở PR vào `main`, gắn mã ticket Jira `PEAK-<số>` (hoặc GitHub Issue) và chờ ít nhất **1 thành viên khác review + approve** trước khi merge.
+### Yêu cầu tiên quyết (Prerequisites)
+- **Git**
+- **Python 3.12+** *(đã kiểm chứng trên máy Leader: `Python 3.13.7`)*
+- **Docker Desktop & Docker Compose** *(đã kiểm chứng trên máy Leader: `Docker 29.7.2`)*
+- **Google Gemini API Key** miễn phí tạo từ Google AI Studio (mỗi thành viên tự giữ key riêng, không chia sẻ công khai)
 
----
-
-## 4. Thiết lập máy cá nhân cho thành viên mới
-
-1. **Clone repository:**
+### Các bước thiết lập trên máy cá nhân
+1. **Clone repository và chuyển sang nhánh làm việc:**
    ```bash
    git clone https://github.com/em123ngao-arch/peak-odoo-ai-chatbot.git
    cd peak-odoo-ai-chatbot
    ```
-2. **Cấu hình danh tính Git (nếu chưa đặt):**
+2. **Cấu hình danh tính Git (nếu máy chưa thiết lập):**
    ```bash
    git config user.name "Tên hoặc GitHub username của bạn"
    git config user.email "email-github-cua-ban@example.com"
    ```
-3. **Tạo file môi trường cục bộ (không commit):**
-   ```bash
+3. **Khởi tạo file biến môi trường cục bộ (tuyệt đối không commit `.env`):**
+   ```powershell
    copy .env.example .env
    ```
-   Sau đó tự điền thông số cục bộ vào `.env` khi nhóm chốt phiên bản Odoo và AI Provider.
+   Mở `.env` và điền các giá trị cục bộ:
+   - `ODOO_VERSION`: `20.0` *(hoặc `19.0` nếu thống nhất theo baseline Buổi 3)*
+   - `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`: thông tin DB PostgreSQL local
+   - `AI_API_KEY`: Gemini API key lấy từ Google AI Studio
+   - `GMAIL_SMTP_USER`, `GMAIL_SMTP_APP_PASSWORD`: tài khoản Gmail test gửi thông báo *(tùy chọn khi test luồng email)*
+4. **Quy trình chạy Docker & cài module (áp dụng ngay từ Buổi 5 khi có `docker-compose.yml` và `odoo_addons/peak_fleet_ai`):**
+   - Khởi động container Odoo + PostgreSQL: `docker compose up -d`
+   - Cài đặt sạch module trên DB test: `odoo -d <db> -i peak_fleet_ai --stop-after-init`
+   - Nâng cấp sau khi sửa code: `odoo -d <db> -u peak_fleet_ai --stop-after-init`
+   - Truy cập giao diện Odoo tại `http://localhost:8069` (hoặc cổng `ODOO_PORT` trong `.env`).
 
 ---
 
-## 5. Tài liệu liên quan
+## 5. Quy trình Làm việc Nhóm (GitHub Flow)
 
-- Ngữ cảnh & quy chuẩn AI: [AGENTS.md](AGENTS.md)
-- Thông tin nhóm & phân công: [docs/team-and-roles.md](docs/team-and-roles.md)
-- Khảo sát chọn đề tài (chờ hoàn thành trước D3): [docs/requirements/topic-discovery.md](docs/requirements/topic-discovery.md)
-- Lộ trình 19 buổi: [docs/project-timeline.md](docs/project-timeline.md)
+Nhóm áp dụng **GitHub Flow** với nhánh `main` là nhánh ổn định:
+1. Nhận ticket từ **Jira Scrum Board** (`PEAK`) gắn rõ tiêu chí hoàn thành (DoD).
+2. Luôn pull `main` mới nhất và tạo nhánh riêng theo chuẩn `<type>/<issue-id>_<short-name>` (ví dụ `feat/PEAK-05_fleet-trip-model`). Không push trực tiếp vào `main`.
+3. Đọc [AGENTS.md](AGENTS.md) trước khi dùng AI hỗ trợ code; với task sửa `> 2` file hoặc chạm DB/API/phân quyền, lập Plan duyệt trước khi code.
+4. Tự kiểm tra `git status`, `git diff` (bảo đảm không lọt `.env`, key, hay placeholder) và chạy test/cài đặt thực tế trước khi đẩy nhánh.
+5. Tạo Pull Request vào `main`, chờ ít nhất **1 thành viên khác review và approve** mới merge.
+
+---
+
+## 6. Mục lục Tài liệu Cốt lõi Pre-Development
+
+- **Ngữ cảnh & Quy chuẩn AI:** [AGENTS.md](AGENTS.md)
+- **Project Brief & Khảo sát chọn đề tài:** [docs/requirements/topic-discovery.md](docs/requirements/topic-discovery.md)
+- **Phân tích Nghiệp vụ & Luồng xử lý (Swimlane):** [docs/requirements/business-analysis.md](docs/requirements/business-analysis.md)
+- **Đặc tả Yêu cầu Phần mềm (SRS & MVP Matrix):** [docs/requirements/srs.md](docs/requirements/srs.md)
+- **Nghiên cứu Kỹ thuật Odoo, AI & Kế hoạch POC:** [docs/architecture/technical-research-and-poc.md](docs/architecture/technical-research-and-poc.md)
+- **Kiến trúc Giải pháp & Thiết kế Tích hợp AI:** [docs/architecture/solution-architecture.md](docs/architecture/solution-architecture.md)
+- **Phân công Nhóm & Ownership:** [docs/team-and-roles.md](docs/team-and-roles.md)
+- **Lộ trình 19 Buổi & Development Backlog:** [docs/project-timeline.md](docs/project-timeline.md)
+- **Chiến lược Kiểm thử (Testing Strategy):** [docs/testing/test-strategy.md](docs/testing/test-strategy.md)
