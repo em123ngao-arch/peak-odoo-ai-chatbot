@@ -2,7 +2,7 @@
 
 Repository làm việc chung của nhóm **PEAK** cho đồ án môn **Chuyên đề Python (Kiến Vua / ANTKING × ITC)**: xây dựng **Odoo Community Custom Module (`peak_fleet_ai`)** tích hợp **AI Agent (Google Gemini API)** phục vụ **Quản lý Điều hành Nhà xe Dịch vụ & Đội xe (4–45 chỗ)**.
 
-> **Trạng thái hiện tại (Giai đoạn Pre-Development · Tuần D3–D4):** Đã chốt đề tài **PEAK Fleet & Transport AI** và hoàn thiện bộ tài liệu đặc tả, nghiên cứu kỹ thuật, kiến trúc giải pháp, backlog 15 buổi và chiến lược kiểm thử trước khi bắt đầu code module ở Buổi 5.
+> **Trạng thái hiện tại (Sau D4 — Chuẩn bị D5 · Cập nhật 12/12/2026):** Đã chốt **`PEAK Fleet & Transport AI`** trên **Odoo 20.0 Community + Google Gemini (`gemini-2.5-flash`)** theo góp ý D4 của Mentor (bổ sung **Chatbot tương tác cho Tài xế** & **Copilot nội bộ**). Bộ tài liệu đang ở giai đoạn **Internal Review** chéo giữa 4 thành viên trước khi chuyển trạng thái `Ready for mentor review` và bắt đầu code ở Buổi 5 (Thứ Ba `15/12/2026`).
 
 ---
 
@@ -23,7 +23,7 @@ Chi tiết phân công trách nhiệm và thỏa thuận làm việc xem tại [
 
 | Thành phần | Lựa chọn của nhóm PEAK | Ghi chú |
 | :--- | :--- | :--- |
-| **ERP Platform** | **Odoo Community** (`20.0` mục tiêu · miễn phí 100%) | Slide 7 & 28 Buổi 3 ghi baseline `Odoo 19` Community; nhóm đang kiểm chứng/chốt lại với Mentor dùng `20.0` hay hạ Docker tag `19.0` trước Buổi 5. Không dùng module Enterprise. |
+| **ERP Platform** | **Odoo `20.0` Community** *(miễn phí 100%)* | **Đã chốt với Mentor tại D4 (10/12/2026):** dùng bản **`20.0` Community**, không dùng `19.0` và tuyệt đối không dùng module Enterprise. |
 | **Odoo Community Apps kế thừa** | `fleet`, `hr_fleet`, `maintenance`, `hr`, `hr_holidays`, `hr_expense`, `crm`, `sale_management`, `account`, `mail` | Tránh hoàn toàn Enterprise (`Rental`, `Gantt`, `Planning`, `Helpdesk`, `Payroll`, `Sign`). |
 | **Backend & Database** | Python (`3.12 / 3.13`), PostgreSQL | Giao tiếp dữ liệu qua Odoo ORM; chỉ thêm row lock `FOR UPDATE NOWAIT` tại điểm xác nhận gán chuyến. |
 | **AI Provider** | **Google Gemini API** (`gemini-2.5-flash` Free Tier) | Kết nối qua REST API (`requests` có sẵn) hỗ trợ Function Calling, Structured JSON Output và Vision. |
@@ -89,7 +89,7 @@ Chi tiết phân công trách nhiệm và thỏa thuận làm việc xem tại [
    copy .env.example .env
    ```
    Mở `.env` và điền các giá trị cục bộ:
-   - `ODOO_VERSION`: `20.0` *(hoặc `19.0` nếu thống nhất theo baseline Buổi 3)*
+   - `ODOO_VERSION`: `20.0` *(đã chốt theo Mentor tại D4)*
    - `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`: thông tin DB PostgreSQL local
    - `AI_API_KEY`: Gemini API key lấy từ Google AI Studio
    - `GMAIL_SMTP_USER`, `GMAIL_SMTP_APP_PASSWORD`: tài khoản Gmail test gửi thông báo *(tùy chọn khi test luồng email)*
@@ -112,7 +112,24 @@ Nhóm áp dụng **GitHub Flow** với nhánh `main` là nhánh ổn định:
 
 ---
 
-## 6. Mục lục Tài liệu Cốt lõi Pre-Development
+## 6. Trạng thái Review Tài liệu Pre-Development (Kiểm tra 5 tiêu chí trước D5)
+
+Mỗi tài liệu Must Have đều phải được nhóm tự kiểm tra theo **5 tiêu chí** (*Traceable, Understandable, Actionable, Verifiable, Maintainable*), ghi rõ **Tác giả, Người đóng góp, Reviewer, Ngày cập nhật** ở đầu file và chuyển trạng thái **`Ready for mentor review`** sau khi thành viên rà soát xong:
+
+| Tài liệu | Tác giả (Author) | Đóng góp (Contributors) | Reviewer nội bộ | Cập nhật | Trạng thái hiện tại |
+| :--- | :--- | :--- | :--- | :---: | :--- |
+| [AGENTS.md](AGENTS.md) | Nguyễn Duy Bảo | Đỗ Ngọc Phát, Lâm Chí Vĩ | Lâm Chí Vĩ | 12/12/2026 | `Internal Review` *(chờ confirm cuối)* |
+| [topic-discovery.md](docs/requirements/topic-discovery.md) | Đỗ Ngọc Phát | Nguyễn Duy Bảo | Nguyễn Duy Quân | 12/12/2026 | `Internal Review` *(chờ confirm cuối)* |
+| [business-analysis.md](docs/requirements/business-analysis.md) | Đỗ Ngọc Phát | Nguyễn Duy Bảo | Lâm Chí Vĩ | 12/12/2026 | `Internal Review` *(chờ confirm cuối)* |
+| [srs.md](docs/requirements/srs.md) | Đỗ Ngọc Phát, Nguyễn Duy Quân | Nguyễn Duy Bảo | Lâm Chí Vĩ | 12/12/2026 | `Internal Review` *(chờ confirm cuối)* |
+| [technical-research-and-poc.md](docs/architecture/technical-research-and-poc.md) | Nguyễn Duy Bảo, Lâm Chí Vĩ | Nguyễn Duy Quân | Đỗ Ngọc Phát | 12/12/2026 | `Internal Review` *(chờ chạy POC ở S5)* |
+| [solution-architecture.md](docs/architecture/solution-architecture.md) | Nguyễn Duy Bảo | Lâm Chí Vĩ, Đỗ Ngọc Phát | Nguyễn Duy Quân | 12/12/2026 | `Internal Review` *(chờ confirm cuối)* |
+| [project-timeline.md](docs/project-timeline.md) | Nguyễn Duy Bảo | Cả nhóm PEAK | Đỗ Ngọc Phát, Lâm Chí Vĩ | 12/12/2026 | `Internal Review` *(chờ đẩy Jira Thứ 2)* |
+| [test-strategy.md](docs/testing/test-strategy.md) | Nguyễn Duy Quân | Nguyễn Duy Bảo | Đỗ Ngọc Phát | 12/12/2026 | `Internal Review` *(chờ confirm cuối)* |
+
+---
+
+## 7. Mục lục Tài liệu Cốt lõi Pre-Development
 
 - **Ngữ cảnh & Quy chuẩn AI:** [AGENTS.md](AGENTS.md)
 - **Project Brief & Khảo sát chọn đề tài:** [docs/requirements/topic-discovery.md](docs/requirements/topic-discovery.md)

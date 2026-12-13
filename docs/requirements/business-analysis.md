@@ -1,7 +1,11 @@
 # Phân tích Nghiệp vụ & Luồng Xử lý (Business Analysis & Workflow)
 
-> **Document Owner:** Đỗ Ngọc Phát (`@dongocphat007-ctrl` — Business & Product)  
-> **Tham chiếu liên quan:** [Project Brief](topic-discovery.md) · [SRS & MVP Scope](srs.md) · [Kiến trúc Giải pháp](../architecture/solution-architecture.md)
+- **Tác giả (Author):** Đỗ Ngọc Phát (`@dongocphat007-ctrl` — Business & Product)
+- **Người đóng góp (Contributors):** Nguyễn Duy Bảo (`@em123ngao-arch`)
+- **Reviewer nội bộ:** Lâm Chí Vĩ (`@lamchivi`)
+- **Ngày cập nhật:** `12/12/2026` *(bổ sung luồng Chatbot Tài xế & Copilot nội bộ theo góp ý D4)*
+- **Trạng thái tài liệu:** `Internal Review` *(chờ rà soát cuối trước khi chuyển `Ready for mentor review`)*
+- **Tham chiếu liên quan:** [Project Brief](topic-discovery.md) · [SRS & MVP Scope](srs.md) · [Kiến trúc Giải pháp](../architecture/solution-architecture.md)
 
 ---
 
@@ -23,7 +27,7 @@ Khảo sát thực tế hoạt động của các nhà xe dịch vụ / đội x
 | 1 | **Khách hàng thuê xe** | Hỏi xe trống, xem báo giá gói minh bạch, đặt giữ chỗ, thanh toán cọc, nhận xác nhận lịch trình, đánh giá chuyến đi hoặc khiếu nại. |
 | 2 | **Sales / Tổng đài** | Rà các Lead & Báo giá nháp do AI gom đủ thông tin, gọi xác nhận điểm đón + cọc trong ~30 giây, bấm duyệt mở chuyến, xử lý ca bàn giao khách bức xúc (`Handover`), ghi nhận hủy/hoàn cọc. |
 | 3 | **Điều phối viên (Dispatcher)** | Xếp cặp Xe + Tài xế trên lịch `Calendar`/`Kanban`, ghi nhận nguồn "bắn cuốc" (nhận từ đối tác hoặc chuyển đối tác khi hết xe), xử lý khẩn cấp đổi xe khi xe hỏng/tài xế nghỉ đột xuất. |
-| 4 | **Tài xế** | Xem lịch chạy của riêng mình, hoàn tất Checklist giao/nhận xe, gửi ảnh Odometer đầu/cuối & hóa đơn xăng/BOT (hoặc nhập tay dự phòng), xác nhận 1 chạm, nộp tiền mặt thu hộ về công ty. |
+| 4 | **Tài xế** | **Chat trực tiếp với Chatbot Tài xế (`Driver Chat`)** để hỏi lịch chạy/số tiền thu hộ của mình, khai báo Checklist giao/nhận xe, báo khẩn sự cố/kẹt xe giữa đường, gửi ảnh Odometer & hóa đơn xăng (hoặc nhập tay dự phòng), xác nhận 1 chạm, nộp tiền mặt thu hộ về công ty. |
 | 5 | **Quản lý Nhà xe / Kế toán** | Duyệt phiếu chi `hr.expense`, đối soát tiền mặt tài xế nộp & công nợ hoa hồng bắn cuốc, khóa/mở xe bảo dưỡng, theo dõi hạn đăng kiểm/bảo hiểm, xem báo cáo lãi/lỗ từng đầu xe. |
 
 ---
@@ -40,9 +44,9 @@ Khảo sát thực tế hoạt động của các nhà xe dịch vụ / đội x
 1. **Bước 1 — Tiếp nhận & Báo giá 24/7 *(AI Chatbot)*:** Khách nhắn yêu cầu → AI lưu vào phiên chat riêng (không tạo Lead rác) → gọi Tool kiểm tra xe trống thật (ưu tiên gợi ý **xe tiện chuyến chiều về**) và tra bảng giá gói `fleet.route.pricing` (có hệ số lễ/đêm) → đủ thông tin xác nhận mới tạo `crm.lead` + Báo giá nháp `sale.order` (ghi cọc 30%).
 2. **Bước 2 — Chốt cọc & Mở chuyến *(Sales + Odoo)*:** Sales kiểm tra báo giá nháp, gọi khách 30s chốt điểm đón & thu cọc → bấm Xác nhận → Odoo gửi **Gmail xác nhận** (kèm PDF lệnh/xác nhận ở mức MVP/Nâng cao) và tự tạo Chuyến xe `fleet.trip`. *(Nếu khách hủy: Odoo áp quy tắc hoàn/phạt cọc theo mốc giờ và tự nhả xe).*
 3. **Bước 3 — Điều phối & Bắn cuốc *(AI + Điều phối viên + Ràng buộc ORM)*:** Điều phối viên dùng Tool AI gợi ý Xe + Tài xế hợp lệ; Odoo khóa cứng chống trùng lịch (đệm quay đầu, qua đêm, nghỉ phép, hết bằng lái, bảo dưỡng, khóa dòng song song). Ghi nhận người "bắn cuốc" nếu có (hoặc chuyển đối tác ngoài nếu hết xe). *(Nếu xe hỏng đột xuất: AI chạy Tool `reassign_trip` tìm xe cùng loại/lớn hơn + tài xế thay thế và mở phiếu bảo dưỡng khóa xe hỏng).*
-4. **Bước 4 — Giao xe & Khởi hành *(Checklist + Vision)*:** Tài xế hoàn tất Checklist kiểm tra xe trước chuyến, chụp ảnh Odometer đầu chuyến → AI đọc số km → Tài xế xác nhận 1 chạm (có nhập tay dự phòng) → chuyển trạng thái `Đang chạy`.
-5. **Bước 5 — Chi phí dọc đường *(Vision + Expenses)*:** Tài xế chụp ảnh hóa đơn xăng/BOT → Gemini Vision bóc tách số lít, số tiền, ngày → Tài xế xác nhận 1 chạm → Odoo tự sinh `hr.expense` gắn đúng chuyến & đầu xe.
-6. **Bước 6 — Trả khách & Tự tính phát sinh *(Vision + Logic Odoo)*:** Tài xế làm Checklist sau chuyến + chụp ảnh Odometer cuối → Odoo tự tính `(km cuối - km đầu)` trừ định mức gói để **tính phụ phí vượt km/giờ**, ghi nhận khoản **tiền mặt tài xế thu hộ** và tự tính **hoa hồng bắn cuốc**.
+4. **Bước 4 — Giao xe & Khởi hành *(Driver Chatbot + Checklist + Vision)*:** Tài xế mở khung **Driver Chat** trên điện thoại, hỏi nhanh thông tin điểm đón/tiền thu hộ của chuyến (`get_driver_trips`), nhắn kiểm tra xe & chụp ảnh Odometer đầu chuyến → AI đọc số km và điền sẵn Checklist → Tài xế bấm xác nhận 1 chạm (có nhập tay dự phòng) → chuyển trạng thái `Đang chạy`.
+5. **Bước 5 — Chi phí dọc đường & Báo sự cố qua Chat *(Driver Chat + Vision)*:** Đổ xăng/BOT xong, tài xế chụp ảnh hóa đơn gửi thẳng vào chat → Gemini Vision bóc tách số lít, số tiền, ngày → Tài xế xác nhận 1 chạm tạo `hr.expense`. Nếu gặp **hỏng xe / kẹt xe giữa đường**, tài xế nhắn ngay 1 câu vào chat (`report_trip_incident`) → AI tự báo Điều phối kèm gợi ý đổi xe (`reassign_trip`) và soạn sẵn tin nhắn báo khách cho Sales duyệt.
+6. **Bước 6 — Trả khách & Chốt số liệu qua Chat *(Driver Chat + Vision + Logic Odoo)*:** Tài xế nhắn trả khách + chụp ảnh Odometer cuối (`update_driver_trip_chat`) → Odoo tự tính `(km cuối - km đầu)` trừ định mức gói để **tính phụ phí vượt km/giờ**, ghi nhận khoản **tiền mặt tài xế thu hộ** và tự tính **hoa hồng bắn cuốc**.
 7. **Bước 7 — Quyết toán & Đóng chuyến *(Kế toán/Quản lý)*:** Đối soát tiền mặt tài xế nộp, duyệt phiếu chi `hr.expense`, chốt thanh toán hóa đơn phần còn lại → đóng chuyến `Hoàn thành` và ghi nhận **Lãi/Lỗ ròng** vào sổ đầu xe. *(Nâng cao: gửi Gmail đánh giá sau chuyến, phát hiện bất thường nhiên liệu, Cron nhắc đăng kiểm & Dashboard/Copilot).*
 
 ---
@@ -95,16 +99,25 @@ sequenceDiagram
     end
 
     rect rgb(255, 248, 235)
-    Note over U,STAFF: Chặng Thực địa Tài xế & Quyết toán
-    U->>ODOO: Chụp ảnh Odometer (đầu/cuối) + Hóa đơn xăng gửi chat
-    ODOO->>AI: Gửi ảnh qua extract_odometer_and_receipt
-    AI-->>ODOO: JSON (km, số lít, tiền)
-    alt Ảnh mờ / Số km nhỏ hơn km cũ / API timeout
-        ODOO-->>U: Báo cảnh báo & mở Form nhập tay dự phòng
-    else Số liệu hợp lệ
-        ODOO-->>U: Hiện tóm tắt -> Tài xế bấm Xác nhận 1 chạm
-        U->>ODOO: Xác nhận
-        ODOO->>ODOO: Cập nhật Odometer + Tính vượt km + Tạo hr.expense + Ghi tiền mặt thu hộ
+    Note over U,STAFF: Chặng Thực địa Tài xế (Driver Chat + Vision) & Quyết toán
+    U->>ODOO: Tài xế chat hỏi lịch chuyến / báo sự cố / nhắn Checklist & gửi ảnh Odometer, hóa đơn xăng
+    alt Hỏi lịch chuyến của tôi
+        ODOO->>AI: Gọi get_driver_trips (lọc theo driver_employee_id của user hiện tại)
+        AI-->>U: Trả giờ đón, địa chỉ, SĐT khách & tiền mặt cần thu hộ
+    else Báo kẹt xe / hỏng xe giữa đường
+        ODOO->>AI: Gọi report_trip_incident
+        AI-->>U: Tóm tắt sự cố -> Tài xế bấm Xác nhận gửi khẩn
+        ODOO->>STAFF: Bật Activity khẩn cho Điều phối/Sales (+ gợi ý reassign_trip)
+    else Đọc ảnh Odometer / Hóa đơn xăng / Chốt trả khách
+        ODOO->>AI: Gửi ảnh/tin nhắn qua extract_odometer_and_receipt + update_driver_trip_chat
+        AI-->>ODOO: JSON (km, số lít, tiền, checklist, tiền mặt thu hộ)
+        alt Ảnh mờ / Số km nhỏ hơn km cũ / API timeout
+            ODOO-->>U: Báo cảnh báo & mở Form nhập tay dự phòng
+        else Số liệu hợp lệ
+            ODOO-->>U: Hiện thẻ tóm tắt -> Tài xế bấm Xác nhận 1 chạm
+            U->>ODOO: Xác nhận
+            ODOO->>ODOO: Cập nhật Checklist/Odometer + Tính vượt km + Tạo hr.expense + Ghi tiền mặt thu hộ
+        end
     end
     STAFF->>ODOO: Đối soát tiền mặt, duyệt chi & hoa hồng bắn cuốc -> Đóng chuyến (Lãi/Lỗ)
     end

@@ -1,7 +1,11 @@
 # Nghiên cứu Kỹ thuật Odoo, AI & Kế hoạch POC (Technical Research & POC)
 
-> **Document Owners:** Nguyễn Duy Bảo (`@em123ngao-arch` — Architecture) · Lâm Chí Vĩ (`@lamchivi` — Odoo Module & Deployment)  
-> **Nguyên tắc kiểm chứng (Buổi 3 Slide 12, 14, 28):** Phân tách rõ thông tin **đã kiểm chứng từ tài liệu chính thức** (`odoo.com`, `ai.google.dev`) với các giả định **chưa chạy thử trên instance địa phương** (`Pending Verification`).
+- **Tác giả (Author):** Nguyễn Duy Bảo (`@em123ngao-arch`), Lâm Chí Vĩ (`@lamchivi`)
+- **Người đóng góp (Contributors):** Nguyễn Duy Quân (`@nguyenduyquan0609-cyber`)
+- **Reviewer nội bộ:** Đỗ Ngọc Phát (`@dongocphat007-ctrl`)
+- **Ngày cập nhật:** `12/12/2026` *(cập nhật chốt Odoo 20.0 + Gemini 2.5 Flash & Driver Chat theo góp ý D4)*
+- **Trạng thái tài liệu:** `Internal Review` *(chờ rà soát cuối trước khi chuyển `Ready for mentor review`)*
+- **Nguyên tắc kiểm chứng (Buổi 3 Slide 12, 14, 28):** Phân tách rõ thông tin **đã kiểm chứng từ tài liệu chính thức** (`odoo.com`, `ai.google.dev`) với các giả định **chưa chạy thử trên instance địa phương** (`Pending Verification`).
 
 ---
 
@@ -25,9 +29,9 @@
 - `fleet.trip.checklist`: Danh sách kiểm tra giao/nhận xe (tình trạng kỹ thuật + ảnh đính kèm).
 - `fleet.ai.session` & `fleet.ai.message`: Quản lý ngữ cảnh phiên chat, trạng thái Handover và audit log các lượt gọi Tool.
 
-### 1.3. Câu hỏi Mở về Phiên bản Odoo (Version Alignment Note)
-- **Ghi nhận khác biệt:** Tài liệu chính thức Buổi 3 (Slide 7, Slide 28) ghi baseline **`Odoo 19` Community**, trong khi thiết lập khởi tạo của nhóm tại `.env.example` và hồ sơ D2/D3 trước đó ghi **`Odoo 20.0` Community** (cả tag Docker `odoo:19.0` và `odoo:20.0` đều có trên Docker Hub chính thức).
-- **Hành động xử lý:** Xác nhận dứt điểm với Mentor ở Buổi 4 để thống nhất dùng `20.0` hoặc chuẩn hóa `docker-compose.yml` về `19.0` trước khi chạy `POC-01` ở Buổi 5.
+### 1.3. Chốt Phiên bản Odoo (`20.0` Community — Quyết định tại Buổi D4)
+- **Quyết định chính thức:** Tại buổi Review D4 (`10/12/2026`), Mentor đã thống nhất cho nhóm PEAK sử dụng **`Odoo 20.0` Community** (`docker tag: odoo:20`, `postgres:16-alpine`), thay cho mức baseline tham khảo `Odoo 19` ghi trên Slide 7 & 28 của Buổi 3.
+- **Hiện trạng Docker cục bộ (đã kiểm tra ngày `10/12/2026`):** Máy Leader đã có sẵn image `odoo:20` (`3.59 GB`) và `postgres:16-alpine` (`420 MB`), sẵn sàng dựng `docker-compose.yml` và chạy `POC-01`–`POC-05` ngay khi bắt đầu Buổi 5 (`15/12/2026`).
 
 ---
 
@@ -37,7 +41,7 @@
 Theo tài liệu chính thức `ai.google.dev/gemini-api/docs`:
 - **Model & Endpoint mục tiêu:** `gemini-2.5-flash` qua `POST https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent`. Dùng thư viện `requests` (có sẵn trong Odoo Python runtime) để tránh kéo thêm dependency cài đặt phức tạp trên máy 4 thành viên.
 - **3 cơ chế sử dụng trong dự án:**
-  1. **Function Calling (`tools[].function_declarations`):** Khai báo schema OpenAPI 3.0 cho 8 công cụ; Gemini chỉ đề xuất `functionCall` + `arguments`, phía server Odoo thực thi bằng ORM và trả kết quả về để AI tổng hợp câu trả lời.
+  1. **Function Calling (`tools[].function_declarations`):** Khai báo schema OpenAPI 3.0 cho **11 công cụ** (Khách đặt xe, Điều phối & Đổi xe, **Chatbot Tài xế** hỏi lịch/báo sự cố/checklist và Vision); Gemini chỉ đề xuất `functionCall` + `arguments`, phía server Odoo thực thi bằng ORM và trả kết quả về để AI tổng hợp câu trả lời.
   2. **Multimodal Vision (`contents.parts[].inline_data`):** Nhận ảnh JPEG/PNG dạng Base64 (đồng hồ Odometer & hóa đơn xăng/BOT) kèm `generationConfig.responseMimeType = "application/json"` và `responseSchema` để ép xuất JSON đúng cấu trúc.
   3. **Safety & Prompt Design:** System prompt ràng buộc AI **không được tự bịa giá hoặc khẳng định còn xe khi chưa gọi tool**, luôn yêu cầu xác nhận trước hành động ghi.
 
@@ -46,6 +50,8 @@ Theo tài liệu chính thức `ai.google.dev/gemini-api/docs`:
 | Tác vụ | Dùng LLM (Gemini) | Dùng Python / Odoo ORM cố định | Lý do kỹ thuật |
 | :--- | :---: | :---: | :--- |
 | Hiểu ý định câu hỏi đặt xe tự do, trả lời tự nhiên, nhận diện cảm xúc bức xúc | ✅ | — | Ngôn ngữ khách đa dạng, không cố định theo menu số. |
+| **Tài xế chat trực tiếp (`Driver Chat`):** hỏi lịch chạy, tiền thu hộ, làm checklist bằng ngôn ngữ tự nhiên & báo sự cố/kẹt xe giữa đường | ✅ *(ý định + bóc tách)* | ✅ *(lọc `ir.rule` + tạo activity)* | Tài xế đang di chuyển ngại gõ nhiều form; AI chuyển câu nói tự nhiên thành tham số gọi tool đúng chuẩn. |
+| **Điều phối / Sales / Quản lý chat Copilot nội bộ:** hỏi nhanh xe trống, xe chiều về, tổng tiền mặt tài xế đang giữ | ✅ *(diễn giải câu hỏi)* | ✅ *(truy vấn ORM thật)* | Giảm thao tác lọc nhiều màn hình nhưng số liệu luôn lấy trực tiếp từ DB Odoo. |
 | Chọn nhánh gợi ý xe lớn hơn hoặc giờ lân cận khi hết xe | ✅ *(điều phối gọi tool)* | ✅ *(dữ liệu thật)* | LLM suy luận phương án thay thế từ kết quả tool trả về. |
 | Bóc tách số km & tiền từ ảnh công-tơ-mét, hóa đơn xăng | ✅ *(Gemini Vision)* | ✅ *(validate ngưỡng)* | Ảnh hóa đơn VN đa dạng mẫu; code chặn `km_mới < km_cũ`. |
 | Tính giá tuyến, phụ phí vượt km/giờ, hoàn/phạt cọc, hoa hồng bắn cuốc | ❌ | ✅ | Tuyệt đối không để LLM làm toán tiền bạc; công thức cố định 100%. |
@@ -61,11 +67,11 @@ Theo tài liệu chính thức `ai.google.dev/gemini-api/docs`:
 
 ## 3. Kế hoạch Kiểm chứng Khả thi Kỹ thuật — POC Plan (Buổi 3 Slide 14)
 
-> **Lưu ý trung thực:** Hiện tại chưa có image Odoo nào trên Docker máy phát triển (`docker images` trống) và thư mục `odoo_addons/` chưa chứa code. Toàn bộ các giả định kỹ thuật bên dưới được ghi nhận rõ ở trạng thái **`Chờ kiểm chứng (S4–S5)`**, không đánh dấu đã xác nhận khi chưa có bằng chứng chạy thật.
+> **Lưu ý trung thực:** Hiện tại máy phát triển đã tải sẵn image `odoo:20` và `postgres:16-alpine`, nhưng thư mục `odoo_addons/` chưa chứa code và chưa dựng `docker-compose.yml` cho module `peak_fleet_ai`. Toàn bộ các giả định kỹ thuật bên dưới được ghi nhận rõ ở trạng thái **`Pending (S5)`**, không đánh dấu đã xác nhận khi chưa có bằng chứng chạy thật.
 
 | Mã POC | Giả định / Câu hỏi kỹ thuật chưa chắc chắn | Giả thuyết (Hypothesis) | Thử nghiệm (Experiment S4–S5) | Bằng chứng cần thu | Trạng thái |
 | :--- | :--- | :--- | :--- | :--- | :---: |
-| `POC-01` | Tập hợp `depends` (`fleet`, `hr_fleet`, `maintenance`, `hr`, `hr_holidays`, `hr_expense`, `crm`, `sale_management`, `account`, `mail`) cài đặt có trơn tru và `hr_fleet` có sẵn `driver_employee_id` trên bản Odoo nhóm dùng không? | Toàn bộ thuộc Odoo Community chuẩn và cài được bằng 1 lệnh `-i peak_fleet_ai` trên Docker. | Dựng `docker-compose.yml`, cài module skeleton chứa `__manifest__.py` rỗng và đọc definition field trên shell Odoo. | Log terminal cài sạch exit code `0` & kết quả inspect `fleet.vehicle._fields`. | **Pending (S4–S5)** |
+| `POC-01` | Tập hợp `depends` (`fleet`, `hr_fleet`, `maintenance`, `hr`, `hr_holidays`, `hr_expense`, `crm`, `sale_management`, `account`, `mail`) cài đặt có trơn tru và `hr_fleet` có sẵn `driver_employee_id` trên `Odoo 20.0 Community` không? | Toàn bộ thuộc Odoo 20.0 Community chuẩn và cài được bằng 1 lệnh `-i peak_fleet_ai` trên Docker. | Dựng `docker-compose.yml` (`odoo:20`), cài module skeleton chứa `__manifest__.py` rỗng và đọc definition field trên shell Odoo. | Log terminal cài sạch exit code `0` & kết quả inspect `fleet.vehicle._fields`. | **Pending (S5)** |
 | `POC-02` | Tạo và duyệt `hr.expense` từ code cho tài xế có bị vướng cấu hình kế toán (journal/chart of accounts) khi chưa thiết lập công ty kế toán sâu không? | Tạo được `hr.expense` trạng thái nháp/submitted gắn `employee_id` & ảnh đính kèm ở bản Community mặc định. | Chạy script test ORM tạo `hr.expense` trên DB vừa cài `peak_fleet_ai`. | Tạo & đọc lại bản ghi `hr.expense` thành công không lỗi `UserError`. | **Pending (S4–S5)** |
 | `POC-03` | `gemini-2.5-flash` Vision có đọc chính xác số km trên ảnh đồng hồ công-tơ-mét (chụp ban đêm/hơi nghiêng) và hóa đơn xăng VN không? | Đọc tốt với ảnh rõ, nhưng dễ nhầm với ảnh mờ/lóa đèn; cần bước xác nhận 1 chạm + nhập tay dự phòng. | Test 10 ảnh mẫu (5 ảnh rõ, 5 ảnh mờ/thiếu sáng) gửi qua REST endpoint `inline_data` + `responseSchema`. | Bảng tỷ lệ đọc đúng số km/tiền & thời gian phản hồi thực tế. | **Pending (S4–S5)** |
 | `POC-04` | Cơ chế `SELECT ... FOR UPDATE NOWAIT` trong `action_confirm` trên `fleet.trip` có chặn được 2 request gán trùng 1 xe cùng lúc trong Odoo PostgreSQL không? | Giao dịch đến sau sẽ bị PostgreSQL từ chối và module bắt lỗi trả về `UserError` rõ ràng cho người dùng. | Dùng 2 thread Python/HTTP gọi xác nhận 2 chuyến cùng 1 xe trùng giờ đồng thời. | Đúng 1 chuyến `Confirmed`, chuyến còn lại nhận thông báo xung đột. | **Pending (S4–S5)** |

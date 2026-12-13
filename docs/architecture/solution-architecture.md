@@ -1,7 +1,11 @@
 # Kiến trúc Giải pháp & Thiết kế Tích hợp AI (Solution Architecture)
 
-> **Document Owner:** Nguyễn Duy Bảo (`@em123ngao-arch` — Architecture)  
-> **Tham chiếu liên quan:** [SRS & MVP Scope](../requirements/srs.md) · [Nghiên cứu Kỹ thuật & POC](technical-research-and-poc.md) · [Chiến lược Kiểm thử](../testing/test-strategy.md)
+- **Tác giả (Author):** Nguyễn Duy Bảo (`@em123ngao-arch` — Architecture)
+- **Người đóng góp (Contributors):** Lâm Chí Vĩ (`@lamchivi`), Đỗ Ngọc Phát (`@dongocphat007-ctrl`)
+- **Reviewer nội bộ:** Nguyễn Duy Quân (`@nguyenduyquan0609-cyber`)
+- **Ngày cập nhật:** `12/12/2026` *(cập nhật Odoo 20.0 + mở rộng từ 8 lên 11 AI Tools phục vụ Driver Chatbot)*
+- **Trạng thái tài liệu:** `Internal Review` *(chờ rà soát cuối trước khi chuyển `Ready for mentor review`)*
+- **Tham chiếu liên quan:** [SRS & MVP Scope](../requirements/srs.md) · [Nghiên cứu Kỹ thuật & POC](technical-research-and-poc.md) · [Chiến lược Kiểm thử](../testing/test-strategy.md)
 
 ---
 
@@ -20,7 +24,7 @@ flowchart LR
     subgraph ODOO["Odoo Community Server — Module peak_fleet_ai (Trusted)"]
         CTRL["Controllers (HTTP/JSON Endpoints)"]
         AISVC["AI Integration Service (Prompt Builder, Schema Validator, Fallback)"]
-        TOOLS["Tool Dispatcher (8 Controlled Handlers)"]
+        TOOLS["Tool Dispatcher (11 Controlled Handlers)"]
         BIZ["Business Logic & Constraints (fleet.trip, Pricing, Refund, Commission, Cron)"]
         SEC["Odoo ORM + Access Rights (ir.model.access.csv & ir.rule)"]
         DB[("PostgreSQL Database")]
@@ -81,7 +85,7 @@ odoo_addons/peak_fleet_ai/
 │   └── fleet_ai_session.py       # Lưu phiên chat, tin nhắn & log gọi tool
 ├── services/
 │   ├── gemini_client.py          # REST client gọi Gemini + retry/timeout + mask key
-│   └── ai_orchestrator.py        # Khai báo 8 Tools, validate JSON & kiểm soát luồng xác nhận
+│   └── ai_orchestrator.py        # Khai báo 11 Tools (Khách, Điều phối & Driver Chat), validate JSON & xác nhận
 ├── controllers/
 │   └── chat_controller.py        # HTTP/JSON routes cho Chat Widget & upload ảnh Vision
 ├── wizard/
@@ -96,7 +100,7 @@ odoo_addons/peak_fleet_ai/
 
 ---
 
-## 3. Đặc tả Tích hợp AI & Bộ 8 AI Tools (Buổi 3 Slide 16–17)
+## 3. Đặc tả Tích hợp AI & Bộ 11 AI Tools (Buổi 3 Slide 16–17)
 
 | STT | Tên Tool | Vai trò sử dụng | Dữ liệu vào (Arguments) | Validation & Kiểm soát Server-side | Cơ chế Xác nhận & Fallback |
 | :-: | :--- | :--- | :--- | :--- | :--- |
@@ -105,9 +109,12 @@ odoo_addons/peak_fleet_ai/
 | 3 | `create_booking_draft` | Khách (qua Bot) | `customer_name`, `phone`, `pickup_address`, `route_code`, `seat_type`, `start_dt`, `end_dt` | Kiểm tra SĐT hợp lệ, chống trùng `res.partner` / `crm.lead` đang mở; chỉ tạo ở trạng thái **Draft** với cọc mặc định 30%. | **Hỏi khách xác nhận trong chat trước khi tạo**. Không tự chốt chuyến `fleet.trip`. |
 | 4 | `suggest_vehicle_driver` | Điều phối viên | `trip_id` (hoặc `seat_type`, `start_dt`, `end_dt`) | Lọc cứng theo luật ORM (không trùng giờ + đệm 60p, không nghỉ phép, đủ bằng lái, không bảo dưỡng, còn đăng kiểm). Hết xe đúng cỡ → kiểm tra xe lớn hơn / giờ lân cận. | **Chỉ gợi ý (Read-only)**. Điều phối viên bấm chọn & confirm gán (có row lock). |
 | 5 | `reassign_trip` | Điều phối viên *(Sự cố)* | `trip_id`, `reason` | Khi xe gặp sự cố hỏng giữa đường: tìm cặp Xe + Tài xế thay thế hợp lệ; chuẩn bị lệnh khóa xe cũ sang `maintenance.request`. | **Bắt buộc Điều phối xác nhận 1 chạm** trên Wizard trước khi đổi xe & gửi mail báo khách. |
-| 6 | `extract_odometer_and_receipt` | Tài xế | `trip_id`, `image_base64`, `capture_type` (`start_odo`/`end_odo`/`fuel`) | Validate JSON số dương; kiểm tra `new_odo >= prev_odo` và không nhảy vọt bất hợp lý. | **Trả về Wizard điền sẵn**, Tài xế kiểm tra và tự bấm xác nhận (hoặc sửa tay nếu ảnh mờ). |
-| 7 | `create_expense_from_receipt` | Tài xế *(sau xác nhận)* | `trip_id`, `confirmed_km`, `liters`, `amount`, `is_full_tank`, `attachment_id` | Chỉ chạy sau bước Tài xế xác nhận (`wizard`); kiểm tra `env.user` đúng là tài xế của chuyến đó (`ir.rule`). | **Chạy theo nút bấm xác nhận của Tài xế**; tạo `hr.expense` trạng thái chờ Kế toán duyệt. |
-| 8 | `escalate_to_human` | Hệ thống / AI | `session_id`, `sentiment`, `summary`, `reason` | Tạo `mail.activity` khẩn cho Sales/Điều phối, tắt auto-reply bot ở phiên đó và gửi Gmail cảnh báo. | **Tự chạy khi khách `Negative` hoặc API lỗi** để không bỏ lỡ khách. |
+| 6 | `get_driver_trips` | **Tài xế** *(Driver Chat)* | `date_range` (`today`/`tomorrow`/`week`), `trip_code` *(tùy chọn)* | Thực thi theo `env.user` và `ir.rule` (`driver_employee_id.user_id = user.id`); chỉ trả chuyến của chính tài xế đó, giờ đón, SĐT khách, định mức km & tiền mặt cần thu hộ. | **Tự chạy (Read-only)**. Không lộ lịch chạy hay thu nhập tài xế khác. |
+| 7 | `report_trip_incident` | **Tài xế** *(Driver Chat)* | `trip_id`, `incident_type` (`breakdown`/`traffic_delay`/`other`), `delay_minutes`, `location_note` | Kiểm tra đúng tài xế đang giữ chuyến; tạo sẵn nội dung cảnh báo khẩn gửi Điều phối (kèm đề xuất chạy `reassign_trip` nếu hỏng xe) và bản nháp tin nhắn báo khách. | **Tài xế bấm Xác nhận 1 chạm** trước khi phát `mail.activity` khẩn & Gmail cảnh báo. Lỗi mạng → hiện số hotline Điều phối. |
+| 8 | `update_driver_trip_chat` | **Tài xế** *(Driver Chat)* | `trip_id`, `phase` (`start_checklist`/`finish_trip`), `checklist_ok`, `cash_collected`, `note` | Tổng hợp thông số tài xế nhắn qua chat (kết hợp số km từ Vision nếu có), tính sẵn phụ phí vượt km/giờ theo công thức Python chuẩn. | **Đổ vào Wizard chờ Tài xế bấm Xác nhận 1 chạm** (hoặc chỉnh tay). Không tự chốt đóng chuyến. |
+| 9 | `extract_odometer_and_receipt` | Tài xế *(Vision)* | `trip_id`, `image_base64`, `capture_type` (`start_odo`/`end_odo`/`fuel`) | Validate JSON số dương; kiểm tra `new_odo >= prev_odo` và không nhảy vọt bất hợp lý. | **Trả về Wizard điền sẵn**, Tài xế kiểm tra và tự bấm xác nhận (hoặc sửa tay nếu ảnh mờ). |
+| 10 | `create_expense_from_receipt` | Tài xế *(sau xác nhận)* | `trip_id`, `confirmed_km`, `liters`, `amount`, `is_full_tank`, `attachment_id` | Chỉ chạy sau bước Tài xế xác nhận (`wizard`); kiểm tra `env.user` đúng là tài xế của chuyến đó (`ir.rule`). | **Chạy theo nút bấm xác nhận của Tài xế**; tạo `hr.expense` trạng thái chờ Kế toán duyệt. |
+| 11 | `escalate_to_human` | Hệ thống / AI | `session_id`, `sentiment`, `summary`, `reason` | Tạo `mail.activity` khẩn cho Sales/Điều phối, tắt auto-reply bot ở phiên đó và gửi Gmail cảnh báo. | **Tự chạy khi khách `Negative` hoặc API lỗi** để không bỏ lỡ khách. |
 
 ---
 

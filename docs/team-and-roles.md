@@ -1,7 +1,10 @@
 # Hồ sơ Nhóm PEAK & Phân công Trách nhiệm
 
-> **Document Owner:** Nguyễn Duy Bảo (`@em123ngao-arch` — Team Lead & Architecture)  
-> **Cập nhật:** Đã chốt phân công 5 mảng Ownership, Document Owners và 4 luồng code song song cho đề tài **`PEAK Fleet & Transport AI`**.
+- **Tác giả (Author):** Nguyễn Duy Bảo (`@em123ngao-arch` — Team Lead & Architecture)
+- **Người đóng góp (Contributors):** Đỗ Ngọc Phát (`@dongocphat007-ctrl`), Lâm Chí Vĩ (`@lamchivi`), Nguyễn Duy Quân (`@nguyenduyquan0609-cyber`)
+- **Reviewer nội bộ:** Đỗ Ngọc Phát (`@dongocphat007-ctrl`)
+- **Ngày cập nhật:** `12/12/2026` *(cập nhật phân công mảng Chatbot Tài xế & Odoo 20.0)*
+- **Trạng thái tài liệu:** `Internal Review` *(chờ rà soát cuối trước khi chuyển `Ready for mentor review`)*
 
 ---
 
@@ -26,7 +29,7 @@
 | :---: | :--- | :--- | :--- | :--- |
 | 1 | **Team Leader & Delivery** | Điều phối tiến độ 15 buổi, quản lý Jira board, gỡ blockers, báo cáo Mentor & điều phối merge PR | **Nguyễn Duy Bảo** | Đỗ Ngọc Phát |
 | 2 | **Business & Product** | Khảo sát nghiệp vụ nhà xe, đặc tả Project Brief, Business Analysis, Use Cases, kiểm soát phạm vi MVP | **Đỗ Ngọc Phát** | Nguyễn Duy Bảo |
-| 3 | **Architecture** | Thiết kế ranh giới Odoo vs AI, thiết kế DB `fleet.trip`/pricing, hợp đồng 8 AI Tools, ADR & review thiết kế | **Nguyễn Duy Bảo** | Lâm Chí Vĩ |
+| 3 | **Architecture** | Thiết kế ranh giới Odoo vs AI, thiết kế DB `fleet.trip`/pricing, hợp đồng 11 AI Tools, ADR & review thiết kế | **Nguyễn Duy Bảo** | Lâm Chí Vĩ |
 | 4 | **Quality & Verification** | Chiến lược kiểm thử, Acceptance Criteria, viết Odoo `TransactionCase` & E2E test, rà lỗi `ir.rule` & Root Cause | **Nguyễn Duy Quân** | Đỗ Ngọc Phát |
 | 5 | **Odoo Module, Deployment & Release** | Đảm bảo Docker Compose chạy mượt trên 4 máy, `peak_fleet_ai` cài/nâng cấp sạch (`-i`/`-u`), đóng gói phát hành | **Lâm Chí Vĩ** | Nguyễn Duy Bảo |
 
@@ -39,9 +42,9 @@
 | Thành viên | Luồng phụ trách chính | Thư mục / Thành phần chịu trách nhiệm |
 | :--- | :--- | :--- |
 | **Lâm Chí Vĩ** | **Hạ tầng Docker, Core `fleet.trip` & Bảo dưỡng** | `docker-compose.yml`, `__manifest__.py`, `models/fleet_trip.py`, `models/fleet_vehicle_ext.py`, `models/hr_employee_ext.py`, `models/maintenance_ext.py`, `views/` (`Calendar`/`Kanban`/`Form` chuyến), `ir.cron` nhắc hạn |
-| **Nguyễn Duy Bảo** | **AI Agent Core & Gemini Integration** | `services/gemini_client.py`, `services/ai_orchestrator.py` (8 Tools, JSON schema validation, fallback timeout), `models/fleet_ai_session.py`, `wizard/trip_reassign_wizard.py`, AI Copilot *(Nâng cao)* |
-| **Đỗ Ngọc Phát** | **Chat UI, Đặt xe, Bảng giá, Cọc & "Bắn cuốc"** | `controllers/chat_controller.py`, `static/src/` (Odoo Chat Widget & Handover UI), `models/fleet_route_pricing.py`, `models/sale_crm_ext.py` (cọc 30%, hủy/hoàn cọc, Gmail xác nhận, bắn cuốc 2 chiều), `report/trip_dispatch_report.xml` (PDF QWeb) |
-| **Nguyễn Duy Quân** | **Tài xế Vision, Quyết toán, Phân quyền & QA** | `wizard/driver_receipt_wizard.py` (xác nhận Odometer/xăng + nhập tay dự phòng), `models/fleet_trip_checklist.py`, `models/hr_expense_ext.py` (tiền mặt tài xế, quyết toán lãi/lỗ, bất thường xăng dầu), `security/` (`ACL` & `ir.rule`), `tests/` & Pivot/Graph báo cáo |
+| **Nguyễn Duy Bảo** | **AI Agent Core & Gemini Integration** | `services/gemini_client.py`, `services/ai_orchestrator.py` (11 Tools: Khách, Điều phối, **Driver Chat** & Vision; JSON validation, fallback timeout), `models/fleet_ai_session.py`, `wizard/trip_reassign_wizard.py`, AI Copilot *(Nâng cao)* |
+| **Đỗ Ngọc Phát** | **Chat UI, Đặt xe, Bảng giá, Cọc & "Bắn cuốc"** | `controllers/chat_controller.py`, `static/src/` (Odoo Chat Widget 2 kênh Khách/Tài xế & Handover UI), `models/fleet_route_pricing.py`, `models/sale_crm_ext.py` (cọc 30%, hủy/hoàn cọc, Gmail xác nhận, bắn cuốc 2 chiều), `report/trip_dispatch_report.xml` (PDF QWeb) |
+| **Nguyễn Duy Quân** | **Tài xế Vision, Quyết toán, Phân quyền & QA** | `wizard/driver_receipt_wizard.py` (xác nhận Driver Chat Checklist/Odometer/xăng + nhập tay dự phòng), `models/fleet_trip_checklist.py`, `models/hr_expense_ext.py` (tiền mặt tài xế, quyết toán lãi/lỗ, bất thường xăng dầu), `security/` (`ACL` & `ir.rule`), `tests/` & Pivot/Graph báo cáo |
 
 ---
 

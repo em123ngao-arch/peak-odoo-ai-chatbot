@@ -9,10 +9,10 @@
   - **Nguyễn Duy Quân** (`nguyenduyquan0609-cyber`) — Quality & Verification
 - **Project Name:** `PEAK Fleet & Transport AI` *(Hệ thống Quản lý Điều hành Nhà xe Dịch vụ & Đội xe Tích hợp AI Agent)*
 - **Technical Module Name:** `peak_fleet_ai` *(đặt tại `odoo_addons/peak_fleet_ai/`)*
-- **Business Domain:** Quản lý vận hành Nhà xe dịch vụ / Xe hợp đồng du lịch (4–45 chỗ): Tiếp nhận đặt xe, Báo giá gói & Đặt cọc, Điều phối chuyến chống trùng & Xử lý sự cố đổi xe, Quản lý "bắn cuốc" hoa hồng & Xe tiện chuyến chiều về, Vận hành tài xế (Checklist + Vision Odometer/Hóa đơn xăng), Quyết toán lãi/lỗ chuyến & Cảnh báo bảo dưỡng/đăng kiểm.
+- **Business Domain:** Quản lý vận hành Nhà xe dịch vụ / Xe hợp đồng du lịch (4–45 chỗ): Tiếp nhận đặt xe (Chatbot 24/7), Báo giá gói & Đặt cọc, Điều phối chuyến chống trùng & Xử lý sự cố đổi xe, Quản lý "bắn cuốc" hoa hồng & Xe tiện chuyến chiều về, **Chatbot Tài xế** (hỏi lịch chạy, gửi ảnh Odometer/hóa đơn xăng bằng Vision, báo sự cố/kẹt xe giữa đường, chốt tiền thu hộ), Quyết toán lãi/lỗ chuyến & Cảnh báo bảo dưỡng/đăng kiểm.
 - **Product Type:** Installable Odoo Community Custom Module + Integrated AI Agent
 - **Odoo Edition:** Community (100% mã nguồn mở miễn phí, không dùng module Enterprise)
-- **Target Odoo Version:** `20.0` *(Lưu ý: Slide 7 & 28 Buổi 3 nêu baseline `Odoo 19` Community, trong khi workspace nhóm đang chuẩn hóa `20.0` theo `.env.example`; cần xác nhận lại với Mentor tại Buổi 4 để giữ `20.0` hoặc đồng bộ Docker image về `19.0` trước Buổi 5).*
+- **Target Odoo Version:** `20.0` Community *(đã chốt chính thức với Mentor tại Buổi 4 ngày 10/12/2026 thay cho baseline tham khảo `19.0` ở Buổi 3; dùng tag `odoo:20.0`).*
 - **Python Version:** `3.12 / 3.13` *(môi trường máy kiểm chứng hiện tại: Python `3.13.7`)*
 
 ## 2. Technology Stack & Cost Boundary (0đ)
@@ -37,7 +37,7 @@
 - **Không tự ý thêm Python dependency bên ngoài** khi chưa thống nhất cả nhóm (ưu tiên dùng `requests` có sẵn trong Odoo để gọi Gemini REST API).
 
 ## 4. Coding Convention
-- Tuân thủ Python PEP 8 và Odoo 19/20 coding guidelines (tên model dạng `fleet.trip`, `fleet.route.pricing`, `fleet.ai.session`; tên file XML/CSV chuẩn Odoo).
+- Tuân thủ Python PEP 8 và Odoo 20.0 coding guidelines (tên model dạng `fleet.trip`, `fleet.route.pricing`, `fleet.ai.session`; tên file XML/CSV chuẩn Odoo).
 - Viết hàm ngắn, đơn nhiệm; tách riêng logic deterministic (ràng buộc lịch, tính vượt km, tính hoa hồng, hoàn/phạt cọc) khỏi prompt/AI parsing.
 - Bắt buộc xử lý ngoại lệ rõ ràng (`timeout`, `HTTP error`, JSON sai schema, ảnh mờ) và ghi log (`_logger`) đủ thông tin chẩn đoán nhưng **không log secret hoặc dữ liệu cá nhân nhạy cảm**.
 - Không copy-paste code AI sinh ra nếu chưa đọc hiểu, kiểm chứng field/method trên source hoặc instance Odoo thực tế và tự giải thích được logic.
@@ -63,9 +63,9 @@
 - **Cấm tuyệt đối** báo test/cài đặt đạt khi chưa chạy kiểm chứng trên bản code mới nhất.
 
 ## 8. Setup, Commands & Verification
-- **Khởi tạo môi trường (mục tiêu triển khai Phase S4–S5):**
+- **Khởi tạo môi trường (mục tiêu triển khai Buổi 5):**
   - Copy biến môi trường mẫu: `copy .env.example .env` (sau đó tự điền `AI_API_KEY`, `GMAIL_SMTP_*` cục bộ).
-  - Dự kiến chạy stack Docker Odoo + PostgreSQL qua `docker compose up -d` *(cấu hình `docker-compose.yml` sẽ hoàn thiện trong Sprint khởi tạo hạ tầng ở Buổi 4–5)*.
+  - Chạy stack Docker Odoo `20.0` + PostgreSQL `16` qua `docker compose up -d` *(file `docker-compose.yml` chuẩn hóa cho cả 4 máy khởi tạo ở đầu Buổi 5; máy Leader đã có sẵn image `odoo:20` & `postgres:16-alpine`).*
 - **Kiểm chứng module Odoo (khi đã dựng khung `peak_fleet_ai`):**
   - Cài sạch: `odoo -d <db> -i peak_fleet_ai --stop-after-init`
   - Nâng cấp sạch: `odoo -d <db> -u peak_fleet_ai --stop-after-init`
