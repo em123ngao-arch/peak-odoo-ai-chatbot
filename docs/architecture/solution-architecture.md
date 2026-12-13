@@ -3,8 +3,8 @@
 - **Tác giả (Author):** Nguyễn Duy Bảo (`@em123ngao-arch` — Architecture)
 - **Người đóng góp (Contributors):** Lâm Chí Vĩ (`@lamchivi`), Đỗ Ngọc Phát (`@dongocphat007-ctrl`)
 - **Reviewer nội bộ:** Nguyễn Duy Quân (`@nguyenduyquan0609-cyber`)
-- **Ngày cập nhật:** `12/12/2026` *(cập nhật Odoo 20.0 + mở rộng từ 8 lên 11 AI Tools phục vụ Driver Chatbot)*
-- **Trạng thái tài liệu:** `Internal Review` *(chờ rà soát cuối trước khi chuyển `Ready for mentor review`)*
+- **Ngày cập nhật:** `14/12/2026` *(cập nhật Odoo 20.0 + mở rộng từ 8 lên 11 AI Tools phục vụ Driver Chatbot)*
+- **Trạng thái tài liệu:** `Ready for mentor review`
 - **Tham chiếu liên quan:** [SRS & MVP Scope](../requirements/srs.md) · [Nghiên cứu Kỹ thuật & POC](technical-research-and-poc.md) · [Chiến lược Kiểm thử](../testing/test-strategy.md)
 
 ---

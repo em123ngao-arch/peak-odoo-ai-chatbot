@@ -3,8 +3,8 @@
 - **Tác giả (Author):** Nguyễn Duy Bảo (`@em123ngao-arch` — Team Lead & Architecture)
 - **Người đóng góp (Contributors):** Đỗ Ngọc Phát (`@dongocphat007-ctrl`), Lâm Chí Vĩ (`@lamchivi`), Nguyễn Duy Quân (`@nguyenduyquan0609-cyber`)
 - **Reviewer nội bộ:** Đỗ Ngọc Phát (`@dongocphat007-ctrl`)
-- **Ngày cập nhật:** `12/12/2026` *(cập nhật phân công mảng Chatbot Tài xế & Odoo 20.0)*
-- **Trạng thái tài liệu:** `Internal Review` *(chờ rà soát cuối trước khi chuyển `Ready for mentor review`)*
+- **Ngày cập nhật:** `14/12/2026` *(cập nhật phân công mảng Chatbot Tài xế & Odoo 20.0)*
+- **Trạng thái tài liệu:** `Ready for mentor review`
 
 ---
 

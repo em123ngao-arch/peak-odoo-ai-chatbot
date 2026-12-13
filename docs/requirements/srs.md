@@ -3,9 +3,9 @@
 - **Tác giả (Authors):** Đỗ Ngọc Phát (`@dongocphat007-ctrl` — Business & Product), Nguyễn Duy Quân (`@nguyenduyquan0609-cyber` — Quality & Verification)
 - **Người đóng góp (Contributors):** Nguyễn Duy Bảo (`@em123ngao-arch`)
 - **Reviewer nội bộ:** Lâm Chí Vĩ (`@lamchivi`)
-- **Ngày cập nhật:** `12/12/2026` *(chốt Odoo 20.0, Gemini 2.5 Flash & bổ sung Driver Chat AI theo D4)*
-- **Trạng thái tài liệu:** `Internal Review` *(chờ rà soát cuối trước khi chuyển `Ready for mentor review`)*
-- **Tài liệu liên quan:** [Project Brief](topic-discovery.md) · [Phân tích Nghiệp vụ & Swimlane](business-analysis.md) · [Kiến trúc Giải pháp](../architecture/solution-architecture.md) · [Chiến lược Kiểm thử](../testing/test-strategy.md)
+- **Ngày cập nhật:** `14/12/2026` *(chốt Odoo 20.0, Gemini 2.5 Flash & bổ sung Driver Chat AI theo D4)*
+- **Trạng thái tài liệu:** `Ready for mentor review`
+- **Tài liệu liên quan:** [Project Brief](topic-discovery.md) · [Phân tích Nghiệp vụ & Swimlane](business-analysis.md) · [Kịch bản Minh họa End-to-End](luong-hoat-dong-chinh.md) · [Kiến trúc Giải pháp](../architecture/solution-architecture.md) · [Chiến lược Kiểm thử](../testing/test-strategy.md)
 
 ---
 
@@ -61,7 +61,7 @@
 
 ## 5. Ràng buộc Nghiệp vụ & Giả định
 
-- **Ràng buộc nghiệp vụ:** Chi tiết `BR-01` đến `BR-06` quy định tại [Phân tích Nghiệp vụ](business-analysis.md#4-quy-tắc-nghiệp-vụ--tình-huống-ngoại-lệ-business-rules--exceptions).
+- **Ràng buộc nghiệp vụ:** Chi tiết `BR-01` đến `BR-13` quy định tại [Phân tích Nghiệp vụ](business-analysis.md#4-quy-tắc-nghiệp-vụ--tình-huống-ngoại-lệ-business-rules--exceptions) và minh họa số liệu tại [Kịch bản Minh họa End-to-End](luong-hoat-dong-chinh.md).
 - **Giả định & Điểm đã chốt trước Buổi 5:**
   - **Phiên bản Odoo (Đã chốt ở D4):** Sử dụng chính thức **`Odoo 20.0` Community** (`docker tag: odoo:20`) và **Google Gemini (`gemini-2.5-flash` Free Tier)** theo xác nhận của Mentor ngày `10/12/2026`.
   - Xác nhận thực tế hành vi cầu nối `hr_fleet` và luồng `hr.expense` không cần cấu hình kế toán sâu khi cài trên container Odoo 20.0 Community ở `POC-01` & `POC-02` tại [Kế hoạch POC](../architecture/technical-research-and-poc.md).

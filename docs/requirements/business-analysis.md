@@ -3,9 +3,9 @@
 - **Tác giả (Author):** Đỗ Ngọc Phát (`@dongocphat007-ctrl` — Business & Product)
 - **Người đóng góp (Contributors):** Nguyễn Duy Bảo (`@em123ngao-arch`)
 - **Reviewer nội bộ:** Lâm Chí Vĩ (`@lamchivi`)
-- **Ngày cập nhật:** `12/12/2026` *(bổ sung luồng Chatbot Tài xế & Copilot nội bộ theo góp ý D4)*
-- **Trạng thái tài liệu:** `Internal Review` *(chờ rà soát cuối trước khi chuyển `Ready for mentor review`)*
-- **Tham chiếu liên quan:** [Project Brief](topic-discovery.md) · [SRS & MVP Scope](srs.md) · [Kiến trúc Giải pháp](../architecture/solution-architecture.md)
+- **Ngày cập nhật:** `14/12/2026` *(bổ sung `BR-07..BR-13` & liên kết [Kịch bản Minh họa End-to-End](luong-hoat-dong-chinh.md))*
+- **Trạng thái tài liệu:** `Ready for mentor review`
+- **Tham chiếu liên quan:** [Project Brief](topic-discovery.md) · [Kịch bản Minh họa End-to-End](luong-hoat-dong-chinh.md) · [SRS & MVP Scope](srs.md) · [Kiến trúc Giải pháp](../architecture/solution-architecture.md)
 
 ---
 
@@ -53,12 +53,21 @@ Khảo sát thực tế hoạt động của các nhà xe dịch vụ / đội x
 
 ## 4. Quy tắc Nghiệp vụ & Tình huống Ngoại lệ (Business Rules & Exceptions)
 
+> Xem ví dụ tính toán từng bước minh họa bằng số liệu giả định tại [Luồng Hoạt động Chính — Kịch bản Minh họa End-to-End](luong-hoat-dong-chinh.md).
+
 - **BR-01 (Thời gian đệm & Xuyên đêm):** Kiểm tra giao thoa khoảng `[start_dt, end_dt + turnaround_buffer]` (`60 phút` mặc định cấu hình được), bao phủ chuyến 1 ngày và nhiều ngày qua đêm.
 - **BR-02 (Khóa xe & Khóa tài xế không hợp lệ):** Cấm xác nhận chuyến nếu xe đang có phiếu `maintenance.request` chưa đóng hoặc hết hạn đăng kiểm/bảo hiểm; cấm gán tài xế đang có `hr.leave` đã duyệt hoặc hết hạn bằng lái / sai hạng bằng.
 - **BR-03 (Khóa đồng thời):** Khi bấm xác nhận gán xe/tài xế, thực hiện row lock ở mức transaction DB để 2 điều phối viên không thể gán cùng 1 xe tại cùng thời điểm.
 - **BR-04 (Quy tắc Hủy chuyến & Hoàn cọc):** Hủy trước `>= 7 ngày`: hoàn `100%` tiền cọc; hủy trước `48 giờ – < 7 ngày`: hoàn `50%` cọc; hủy `< 48 giờ` hoặc không đến: mất cọc (`0%` hoàn), tự động mở khóa lịch xe.
 - **BR-05 (Xác nhận trước khi ghi từ AI & Dự phòng ảnh mờ):** AI không tự chốt cọc hay tự duyệt phiếu chi; số Odometer mới đọc từ ảnh phải `>= Odometer trước` và không tăng vượt ngưỡng vô lý; khi ảnh mờ hoặc Gemini API timeout, giao diện bật ngay **ô nhập tay dự phòng**.
 - **BR-06 (Human Handover):** Khi khách mang cảm xúc `Negative`, đòi chiết khấu/ngoại lệ ngoài bảng giá, hoặc hệ thống gặp lỗi không xử lý được, dừng bot ngay lập tức và tạo `mail.activity` + Gmail cảnh báo chuyển sang nhân viên.
+- **BR-07 (Tính phụ phí Vượt km & Vượt giờ):** `km_thực = end_odometer - start_odometer`. Nếu `km_thực > included_km` thì tính phụ phí `(km_thực - included_km) * extra_km_price`; tương tự với giờ vượt định mức (`extra_hour_price`). Tổng phải thu = `giá hợp đồng + phụ phí`.
+- **BR-08 (Bắn cuốc 2 chiều & Công thức Hoa hồng):** Chuyến ghi nguồn `Trực tiếp`, `Nhận từ đối tác` (`referrer_id`, hoa hồng `%` tính trên **giá hợp đồng gốc** trước phụ phí), hoặc `Chuyển đối tác ngoài` (ghi tên nhà xe nhận & giá giao, phần chênh lệch hạch toán vào lãi/lỗ chuyến).
+- **BR-09 (Đối soát Tiền mặt Thu hộ & Khấu trừ Chi phí ứng):** `Tiền mặt thu hộ = Tổng phải thu - Tiền cọc đã đóng`. Nếu tài xế cầm tiền mặt thu hộ và tự ứng xăng/BOT có hóa đơn hợp lệ (`hr.expense`), cho phép **khấu trừ thẳng khi nộp tiền mặt**; nếu khách chuyển khoản `100%` thì kế toán hoàn ứng riêng. Chuyến chỉ được đóng `Done` khi số đối soát khớp.
+- **BR-10 (Kiểm soát & Duyệt Phiếu chi `hr.expense`):** Mọi hóa đơn xăng/BOT dọc đường phải gắn đúng `trip_id`, `vehicle_id` và ảnh chứng từ gốc; các khoản chi vượt ngưỡng cấu hình hoặc sai lệch số liệu bắt buộc qua `Manager` bấm duyệt trước khi quyết toán.
+- **BR-11 (Phát hiện Bất thường Nhiên liệu — Nâng cao):** Chỉ tính mức tiêu thụ thực tế giữa **2 lần đổ đầy bình liên tiếp** (`is_full_tank = True`) theo công thức `Lít * 100 / (km2 - km1)`; nếu vượt định mức xe quá ngưỡng (VD `> 20%`), gắn cờ cảnh báo trên `hr.expense` trước khi duyệt chi.
+- **BR-12 (Km tích lũy & Nhắc hạn Định kỳ):** Mỗi khi kết thúc chuyến, cộng dồn km chạy vào hồ sơ xe `fleet.vehicle` để theo dõi mốc bảo dưỡng; ở giai đoạn Nâng cao, `ir.cron` hằng ngày quét và nhắc trước 15 ngày các mốc hết hạn đăng kiểm, bảo hiểm, bằng lái và bảo dưỡng.
+- **BR-13 (Hạch toán Chi phí Sửa chữa Xe hỏng):** Khi xe gặp sự cố giữa đường phải đổi xe thay thế (`reassign_trip`), chi phí cứu hộ/sửa chữa hạch toán trực tiếp vào `maintenance.request` của **xe bị hỏng**, không tính đè vào chi phí vận hành của xe thay thế.
 
 ---
 

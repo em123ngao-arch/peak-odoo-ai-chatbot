@@ -74,6 +74,7 @@
   - Tổng quan & Bảng Document Owners: [README.md](README.md)
   - Project Brief & Khảo sát đề tài: [docs/requirements/topic-discovery.md](docs/requirements/topic-discovery.md)
   - Phân tích Nghiệp vụ & Swimlane: [docs/requirements/business-analysis.md](docs/requirements/business-analysis.md)
+  - Kịch bản Minh họa Luồng Chính End-to-End: [docs/requirements/luong-hoat-dong-chinh.md](docs/requirements/luong-hoat-dong-chinh.md)
   - Đặc tả Yêu cầu (SRS & MVP Scope): [docs/requirements/srs.md](docs/requirements/srs.md)
   - Nghiên cứu Odoo, AI & Kế hoạch POC: [docs/architecture/technical-research-and-poc.md](docs/architecture/technical-research-and-poc.md)
   - Kiến trúc Giải pháp & Thiết kế Tích hợp AI: [docs/architecture/solution-architecture.md](docs/architecture/solution-architecture.md)

@@ -3,8 +3,8 @@
 - **Tác giả (Author):** Nguyễn Duy Bảo (`@em123ngao-arch` — Team Lead & Architecture)
 - **Người đóng góp (Contributors):** Lâm Chí Vĩ (`@lamchivi`), Đỗ Ngọc Phát (`@dongocphat007-ctrl`), Nguyễn Duy Quân (`@nguyenduyquan0609-cyber`)
 - **Reviewer nội bộ:** Đỗ Ngọc Phát (`@dongocphat007-ctrl`), Lâm Chí Vĩ (`@lamchivi`)
-- **Ngày cập nhật:** `12/12/2026` *(chốt Odoo 20.0, Driver Chat AI, Estimate thống nhất theo Giờ (`h`), ngày cụ thể 15 buổi bắt đầu Thứ Ba 15/12/2026 & quy ước Jira Sprint)*
-- **Trạng thái tài liệu:** `Internal Review` *(chờ đẩy cấu trúc Epic/Sprint lên Jira từ Thứ Hai 14/12/2026)*
+- **Ngày cập nhật:** `14/12/2026` *(chốt Odoo 20.0, Driver Chat AI, Estimate thống nhất theo Giờ (`h`), ngày cụ thể 15 buổi bắt đầu Thứ Ba 15/12/2026 & quy ước Jira Sprint)*
+- **Trạng thái tài liệu:** `Ready for mentor review` *(bắt đầu nhập Epic/Sprint lên Jira từ Thứ Hai `14/12/2026`)*
 - **Mục tiêu:** Hoàn thành **`peak_fleet_ai`** — Custom Module cài đặt sạch trên **Odoo `20.0` Community**, tích hợp **Google Gemini (`gemini-2.5-flash`)**, tối ưu trọn quy trình 7 bước Nhà xe Hợp đồng và **Chatbot Tài xế**.
 
 ---

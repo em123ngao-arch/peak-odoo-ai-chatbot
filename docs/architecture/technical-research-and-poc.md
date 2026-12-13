@@ -3,8 +3,8 @@
 - **Tác giả (Author):** Nguyễn Duy Bảo (`@em123ngao-arch`), Lâm Chí Vĩ (`@lamchivi`)
 - **Người đóng góp (Contributors):** Nguyễn Duy Quân (`@nguyenduyquan0609-cyber`)
 - **Reviewer nội bộ:** Đỗ Ngọc Phát (`@dongocphat007-ctrl`)
-- **Ngày cập nhật:** `12/12/2026` *(cập nhật chốt Odoo 20.0 + Gemini 2.5 Flash & Driver Chat theo góp ý D4)*
-- **Trạng thái tài liệu:** `Internal Review` *(chờ rà soát cuối trước khi chuyển `Ready for mentor review`)*
+- **Ngày cập nhật:** `14/12/2026` *(cập nhật chốt Odoo 20.0 + Gemini 2.5 Flash & Driver Chat theo góp ý D4)*
+- **Trạng thái tài liệu:** `Ready for mentor review` *(các bài test `POC-01..05` sẵn sàng chạy ở Buổi 5 `15/12/2026`)*
 - **Nguyên tắc kiểm chứng (Buổi 3 Slide 12, 14, 28):** Phân tách rõ thông tin **đã kiểm chứng từ tài liệu chính thức** (`odoo.com`, `ai.google.dev`) với các giả định **chưa chạy thử trên instance địa phương** (`Pending Verification`).
 
 ---

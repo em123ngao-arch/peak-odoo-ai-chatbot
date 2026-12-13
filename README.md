@@ -2,7 +2,7 @@
 
 Repository làm việc chung của nhóm **PEAK** cho đồ án môn **Chuyên đề Python (Kiến Vua / ANTKING × ITC)**: xây dựng **Odoo Community Custom Module (`peak_fleet_ai`)** tích hợp **AI Agent (Google Gemini API)** phục vụ **Quản lý Điều hành Nhà xe Dịch vụ & Đội xe (4–45 chỗ)**.
 
-> **Trạng thái hiện tại (Sau D4 — Chuẩn bị D5 · Cập nhật 12/12/2026):** Đã chốt **`PEAK Fleet & Transport AI`** trên **Odoo 20.0 Community + Google Gemini (`gemini-2.5-flash`)** theo góp ý D4 của Mentor (bổ sung **Chatbot tương tác cho Tài xế** & **Copilot nội bộ**). Bộ tài liệu đang ở giai đoạn **Internal Review** chéo giữa 4 thành viên trước khi chuyển trạng thái `Ready for mentor review` và bắt đầu code ở Buổi 5 (Thứ Ba `15/12/2026`).
+> **Trạng thái hiện tại (Cập nhật `14/12/2026` — Ready for Mentor Review):** Đã chốt **`PEAK Fleet & Transport AI`** trên **Odoo `20.0` Community + Google Gemini (`gemini-2.5-flash`)** theo góp ý D4 của Mentor (bổ sung **Chatbot tương tác cho Tài xế** & **Copilot nội bộ**). Toàn bộ tài liệu Must Have đã được nhóm rà chéo theo 5 tiêu chí và chuyển sang trạng thái **`Ready for mentor review`** trước khi nhập Jira từ Thứ Hai `14/12` và bắt đầu code ở Buổi 5 (`Thứ Ba 15/12/2026`).
 
 ---
 
@@ -11,7 +11,7 @@ Repository làm việc chung của nhóm **PEAK** cho đồ án môn **Chuyên �
 | STT | Thành viên | GitHub | Vai trò Ownership chính | Tài liệu cốt lõi phụ trách |
 | :---: | :--- | :--- | :--- | :--- |
 | 1 | **Nguyễn Duy Bảo** | [@em123ngao-arch](https://github.com/em123ngao-arch) | **Team Leader & Delivery** · **Architecture** | `AGENTS.md`, `docs/team-and-roles.md`, `docs/project-timeline.md`, `docs/architecture/solution-architecture.md`, `docs/architecture/technical-research-and-poc.md` *(phần AI & Kiến trúc)* |
-| 2 | **Đỗ Ngọc Phát** | [@dongocphat007-ctrl](https://github.com/dongocphat007-ctrl) | **Business & Product** | `docs/requirements/topic-discovery.md`, `docs/requirements/business-analysis.md`, `docs/requirements/srs.md` *(phần Yêu cầu & Nghiệp vụ)* |
+| 2 | **Đỗ Ngọc Phát** | [@dongocphat007-ctrl](https://github.com/dongocphat007-ctrl) | **Business & Product** | `docs/requirements/topic-discovery.md`, `docs/requirements/business-analysis.md`, `docs/requirements/luong-hoat-dong-chinh.md`, `docs/requirements/srs.md` *(phần Yêu cầu & Nghiệp vụ)* |
 | 3 | **Lâm Chí Vĩ** | [@lamchivi](https://github.com/lamchivi) | **Odoo Module, Deployment & Release** | `README.md`, `docs/architecture/technical-research-and-poc.md` *(phần Odoo Models & Docker POC)* |
 | 4 | **Nguyễn Duy Quân** | [@nguyenduyquan0609-cyber](https://github.com/nguyenduyquan0609-cyber) | **Quality & Verification** | `docs/testing/test-strategy.md`, `docs/requirements/srs.md` *(phần Acceptance Criteria & Quy tắc kiểm chứng)* |
 
@@ -46,12 +46,13 @@ Chi tiết phân công trách nhiệm và thỏa thuận làm việc xem tại [
 │   ├── project-timeline.md                         # Kế hoạch 19 buổi & Development Backlog (Buổi 5–19)
 │   ├── requirements/
 │   │   ├── topic-discovery.md                      # Project Brief & bảng khảo sát so sánh chốt đề tài Nhà xe
-│   │   ├── business-analysis.md                    # Phân tích nghiệp vụ As-Is/To-Be, quy tắc & Swimlane Diagram
+│   │   ├── business-analysis.md                    # Phân tích nghiệp vụ As-Is/To-Be, quy tắc BR-01..13 & Swimlane
+│   │   ├── luong-hoat-dong-chinh.md                # Kịch bản minh họa 7 bước End-to-End bằng số liệu ví dụ cụ thể
 │   │   ├── srs.md                                  # Đặc tả Yêu cầu (Actors, Use Cases, FR/NFR, MVP Matrix, AC)
 │   │   └── d3-mentor-review.md                     # Ghi nhận lịch sử Review D3 trước khi chuyển hướng sang Nhà xe
 │   ├── architecture/
 │   │   ├── technical-research-and-poc.md           # Nghiên cứu Odoo Models, AI Capabilities & Kế hoạch POC
-│   │   └── solution-architecture.md                # Kiến trúc hệ thống, AI Integration Sequence & 8 Tool Specs
+│   │   └── solution-architecture.md                # Kiến trúc hệ thống, AI Integration Sequence & 11 Tool Specs
 │   ├── testing/
 │   │   └── test-strategy.md                        # Chiến lược kiểm thử MVP, Access Rules & AI Fallback
 │   └── deployment/                                 # Hướng dẫn cài đặt/triển khai (bổ sung khi code ở Phase Delivery)
@@ -118,14 +119,16 @@ Mỗi tài liệu Must Have đều phải được nhóm tự kiểm tra theo **
 
 | Tài liệu | Tác giả (Author) | Đóng góp (Contributors) | Reviewer nội bộ | Cập nhật | Trạng thái hiện tại |
 | :--- | :--- | :--- | :--- | :---: | :--- |
-| [AGENTS.md](AGENTS.md) | Nguyễn Duy Bảo | Đỗ Ngọc Phát, Lâm Chí Vĩ | Lâm Chí Vĩ | 12/12/2026 | `Internal Review` *(chờ confirm cuối)* |
-| [topic-discovery.md](docs/requirements/topic-discovery.md) | Đỗ Ngọc Phát | Nguyễn Duy Bảo | Nguyễn Duy Quân | 12/12/2026 | `Internal Review` *(chờ confirm cuối)* |
-| [business-analysis.md](docs/requirements/business-analysis.md) | Đỗ Ngọc Phát | Nguyễn Duy Bảo | Lâm Chí Vĩ | 12/12/2026 | `Internal Review` *(chờ confirm cuối)* |
-| [srs.md](docs/requirements/srs.md) | Đỗ Ngọc Phát, Nguyễn Duy Quân | Nguyễn Duy Bảo | Lâm Chí Vĩ | 12/12/2026 | `Internal Review` *(chờ confirm cuối)* |
-| [technical-research-and-poc.md](docs/architecture/technical-research-and-poc.md) | Nguyễn Duy Bảo, Lâm Chí Vĩ | Nguyễn Duy Quân | Đỗ Ngọc Phát | 12/12/2026 | `Internal Review` *(chờ chạy POC ở S5)* |
-| [solution-architecture.md](docs/architecture/solution-architecture.md) | Nguyễn Duy Bảo | Lâm Chí Vĩ, Đỗ Ngọc Phát | Nguyễn Duy Quân | 12/12/2026 | `Internal Review` *(chờ confirm cuối)* |
-| [project-timeline.md](docs/project-timeline.md) | Nguyễn Duy Bảo | Cả nhóm PEAK | Đỗ Ngọc Phát, Lâm Chí Vĩ | 12/12/2026 | `Internal Review` *(chờ đẩy Jira Thứ 2)* |
-| [test-strategy.md](docs/testing/test-strategy.md) | Nguyễn Duy Quân | Nguyễn Duy Bảo | Đỗ Ngọc Phát | 12/12/2026 | `Internal Review` *(chờ confirm cuối)* |
+| [AGENTS.md](AGENTS.md) | Nguyễn Duy Bảo | Đỗ Ngọc Phát, Lâm Chí Vĩ | Lâm Chí Vĩ | 14/12/2026 | `Ready for mentor review` |
+| [topic-discovery.md](docs/requirements/topic-discovery.md) | Đỗ Ngọc Phát | Nguyễn Duy Bảo | Nguyễn Duy Quân | 14/12/2026 | `Ready for mentor review` |
+| [business-analysis.md](docs/requirements/business-analysis.md) | Đỗ Ngọc Phát | Nguyễn Duy Bảo | Lâm Chí Vĩ | 14/12/2026 | `Ready for mentor review` |
+| [luong-hoat-dong-chinh.md](docs/requirements/luong-hoat-dong-chinh.md) | Đỗ Ngọc Phát | Nguyễn Duy Bảo | Nguyễn Duy Bảo, Nguyễn Duy Quân | 14/12/2026 | `Ready for mentor review` |
+| [srs.md](docs/requirements/srs.md) | Đỗ Ngọc Phát, Nguyễn Duy Quân | Nguyễn Duy Bảo | Lâm Chí Vĩ | 14/12/2026 | `Ready for mentor review` |
+| [technical-research-and-poc.md](docs/architecture/technical-research-and-poc.md) | Nguyễn Duy Bảo, Lâm Chí Vĩ | Nguyễn Duy Quân | Đỗ Ngọc Phát | 14/12/2026 | `Ready for mentor review` *(thực thi POC ở S5)* |
+| [solution-architecture.md](docs/architecture/solution-architecture.md) | Nguyễn Duy Bảo | Lâm Chí Vĩ, Đỗ Ngọc Phát | Nguyễn Duy Quân | 14/12/2026 | `Ready for mentor review` |
+| [team-and-roles.md](docs/team-and-roles.md) | Nguyễn Duy Bảo | Cả nhóm PEAK | Đỗ Ngọc Phát | 14/12/2026 | `Ready for mentor review` |
+| [project-timeline.md](docs/project-timeline.md) | Nguyễn Duy Bảo | Cả nhóm PEAK | Đỗ Ngọc Phát, Lâm Chí Vĩ | 14/12/2026 | `Ready for mentor review` *(nhập Jira từ Thứ Hai 14/12)* |
+| [test-strategy.md](docs/testing/test-strategy.md) | Nguyễn Duy Quân | Nguyễn Duy Bảo | Đỗ Ngọc Phát | 14/12/2026 | `Ready for mentor review` |
 
 ---
 
@@ -134,6 +137,7 @@ Mỗi tài liệu Must Have đều phải được nhóm tự kiểm tra theo **
 - **Ngữ cảnh & Quy chuẩn AI:** [AGENTS.md](AGENTS.md)
 - **Project Brief & Khảo sát chọn đề tài:** [docs/requirements/topic-discovery.md](docs/requirements/topic-discovery.md)
 - **Phân tích Nghiệp vụ & Luồng xử lý (Swimlane):** [docs/requirements/business-analysis.md](docs/requirements/business-analysis.md)
+- **Kịch bản Minh họa Luồng Chính End-to-End:** [docs/requirements/luong-hoat-dong-chinh.md](docs/requirements/luong-hoat-dong-chinh.md)
 - **Đặc tả Yêu cầu Phần mềm (SRS & MVP Matrix):** [docs/requirements/srs.md](docs/requirements/srs.md)
 - **Nghiên cứu Kỹ thuật Odoo, AI & Kế hoạch POC:** [docs/architecture/technical-research-and-poc.md](docs/architecture/technical-research-and-poc.md)
 - **Kiến trúc Giải pháp & Thiết kế Tích hợp AI:** [docs/architecture/solution-architecture.md](docs/architecture/solution-architecture.md)
