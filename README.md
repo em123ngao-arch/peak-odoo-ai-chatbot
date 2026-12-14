@@ -40,7 +40,7 @@ Chi tiết phân công trách nhiệm và thỏa thuận làm việc xem tại [
 ├── README.md                                       # Tài liệu tổng quan, bảng Owners & hướng dẫn setup
 ├── .gitignore                                      # Chặn commit .env, secret keys, cache Python & file tạm Odoo
 ├── .env.example                                    # Mẫu biến môi trường cục bộ (không chứa giá trị thật)
-├── DOC/                                            # Tài liệu bài giảng gốc từ Mentor Kiến Vua × ITC
+├── slideDoc/                                       # Tài liệu bài giảng gốc từ Mentor Kiến Vua × ITC
 ├── docs/
 │   ├── team-and-roles.md                           # Cơ cấu nhóm, Ownership 4 thành viên & quy ước phối hợp
 │   ├── project-timeline.md                         # Kế hoạch 19 buổi & Development Backlog (Buổi 5–19)

@@ -3,20 +3,20 @@
 - **Tác giả (Author):** Nguyễn Duy Bảo (`@em123ngao-arch` — Team Lead & Architecture)
 - **Người đóng góp (Contributors):** Lâm Chí Vĩ (`@lamchivi`), Đỗ Ngọc Phát (`@dongocphat007-ctrl`), Nguyễn Duy Quân (`@nguyenduyquan0609-cyber`)
 - **Reviewer nội bộ:** Đỗ Ngọc Phát (`@dongocphat007-ctrl`), Lâm Chí Vĩ (`@lamchivi`)
-- **Ngày cập nhật:** `14/12/2026` *(chốt Odoo 20.0, Driver Chat AI, Estimate thống nhất theo Giờ (`h`), ngày cụ thể 15 buổi bắt đầu Thứ Ba 15/12/2026 & quy ước Jira Sprint)*
-- **Trạng thái tài liệu:** `Ready for mentor review` *(bắt đầu nhập Epic/Sprint lên Jira từ Thứ Hai `14/12/2026`)*
+- **Ngày cập nhật:** `14/12/2026` *(đã khởi tạo & đồng bộ mã ticket thật `PEAK-1..PEAK-26` từ Jira `PEAK Fleet & Transport AI`)*
+- **Trạng thái tài liệu:** `Ready for mentor review` *(đã cấu hình xong 6 Epics, 5 Sprints, 26 work items & 20 dependency links trên Jira)*
 - **Mục tiêu:** Hoàn thành **`peak_fleet_ai`** — Custom Module cài đặt sạch trên **Odoo `20.0` Community**, tích hợp **Google Gemini (`gemini-2.5-flash`)**, tối ưu trọn quy trình 7 bước Nhà xe Hợp đồng và **Chatbot Tài xế**.
 
 ---
 
-## 1. Quy chuẩn Cấu hình Jira & Quản trị Sprint (Áp dụng từ Thứ Hai `14/12/2026`)
+## 1. Quy chuẩn Cấu hình Jira & Quản trị Sprint (Đã áp dụng trên Jira `PEAK`)
 
-Nhóm thống nhất vận hành [Jira Board `PEAK`](https://peak-odoo-ai.atlassian.net/jira/software/projects/PEAK/boards/2) và **Jira Timeline** theo chuẩn dự án thực tế:
+Nhóm vận hành trực tiếp [Jira Board & Timeline `PEAK Fleet & Transport AI`](https://peak-odoo-ai.atlassian.net/jira/software/projects/PEAK/boards/2/timeline?rangeMode=MONTHS) theo chuẩn dự án thực tế:
 
-- **Đơn vị Estimate thống nhất:** Toàn bộ Story/Task dùng **duy nhất đơn vị Giờ (`h`)** *(gắn vào trường `Original Estimate` / `Story Points (Hours)` thống nhất trên Jira; trung bình mỗi thành viên đóng góp ~6–10h/tuần gồm giờ học tại lớp Thứ 3 & Thứ 5 + làm việc thêm ở nhà)*.
-- **Cấu trúc Epic → Sprint → Task:**
-  - `5 Epics` tương ứng 5 chặng từ `S5` đến `S19` (chỉnh Start/Due Date trên tab **Timeline** của Jira).
-  - Mỗi Task/Story bắt buộc có: `Assignee`, `Estimate (h)`, `Priority` (`P0/Highest`, `P1/High`), `Status` (`To Do → In Progress → In Review → Blocked → Done`), `Acceptance Criteria (AC)`, `Epic Link`, `Deliverable` và liên kết phụ thuộc (`Blocks / Is blocked by`).
+- **Đơn vị Estimate thống nhất:** Toàn bộ Story/Task dùng **duy nhất đơn vị Giờ (`h`)** qua trường **`Original estimate` / `Time` Estimation** trên Jira *(Jira tự hiển thị quy đổi `8h = 1d`; trung bình mỗi thành viên đóng góp ~6–10h/tuần gồm giờ học Thứ 3 & Thứ 5 + làm việc thêm ở nhà)*.
+- **Cấu trúc Epic → Sprint → Task/Story:**
+  - `6 Epics` (`PEAK-5` cho Pre-Dev D1–D4 `Done` và `PEAK-6..PEAK-10` cho 5 chặng từ `S5` đến `S19`), gắn đủ `Start date` và `Due date` trên tab **Timeline**.
+  - Mỗi Task/Story bắt buộc có: `Assignee`, `Original estimate (h)`, `Priority` (`Highest`, `High`), `Status` (`To Do → In Progress → In Review → Done`), `Acceptance Criteria (AC)`, `Deliverable`, `DoD`, `Parent` (Epic), `Sprint` và liên kết phụ thuộc (`blocks / is blocked by`).
 - **Definition of Done (DoD) chung của mọi Task code:**
   1. Code chạy kiểm chứng trên Docker **Odoo `20.0`** không lỗi log (`-u peak_fleet_ai`).
   2. Đạt 100% **Acceptance Criteria** ghi trong ticket & có bằng chứng (test case/ảnh/log).
@@ -25,66 +25,75 @@ Nhóm thống nhất vận hành [Jira Board `PEAK`](https://peak-odoo-ai.atlass
   1. **Tuyệt đối không** đánh dấu `Done` khi chưa đạt DoD hoặc chưa merge PR.
   2. Cuối buổi cuối Sprint, thành viên phụ trách ghi rõ phần đã xong + phần còn dở vào bình luận trên Jira.
   3. Chuyển task chưa xong (hoặc tách phần dở thành ticket mới) sang **Sprint kế tiếp**, gắn nhãn `carry-over`, cập nhật lại `Remaining Estimate (h)` và ưu tiên xử lý trước các task mới.
-- **Xử lý Blocker & Câu hỏi cho Mentor:** Khi gặp vướng mắc kỹ thuật hoặc chưa rõ AC, chuyển status sang **`Blocked`**, ghi rõ nguyên nhân + câu hỏi cụ thể ngay trong mô tả/comment Jira và báo nhóm để hỏi Mentor kịp thời.
+- **Xử lý Blocker & Câu hỏi cho Mentor:** Khi gặp vướng mắc kỹ thuật hoặc chưa rõ AC, gắn cờ `Flagged (Impediment)` trên Jira card, ghi rõ nguyên nhân + câu hỏi cụ thể trong mô tả/comment và báo nhóm để hỏi Mentor kịp thời.
 
 ---
 
-## 2. Lộ trình Tổng thể & Timeline 15 Buổi học Trực tiếp (`S5–S19`)
+## 2. Lộ trình Tổng thể & Timeline 15 Buổi học Trực tiếp (`D1–S19`)
 
 > **Lịch học dự kiến:** Thứ Ba & Thứ Năm hàng tuần (`13:30–17:30`), bắt đầu Buổi 5 (`S05`) vào **Thứ Ba `15/12/2026`**.  
-> **Lưu ý lịch nghỉ Tết:** Tạm nghỉ từ `01/02/2027` đến `22/02/2027` *(nếu lịch trường chốt kết thúc/demo trước Tết vào cuối `01/2027` theo Slide 20 Buổi 3, nhóm sẽ gộp nhẹ Sprint 4–5 vào `26–28/01/2027` để kịp nghiệm thu)*.  
-> **Ưu tiên kiến trúc:** Có module **`peak_fleet_ai` cài được trên Odoo `20.0` ngay từ Buổi 5–6** để kiểm chứng sớm.
+> **Lưu ý lịch nghỉ Tết:** Tạm nghỉ từ `01/02/2027` đến `22/02/2027` *(nếu lịch trường chốt kết thúc/demo trước Tết vào cuối `01/2027` theo Slide 20 Buổi 3, nhóm sẽ gộp Sprint 4–5 vào `26–28/01/2027` để kịp nghiệm thu)*.  
+> **Ưu tiên kiến trúc:** Có module **`peak_fleet_ai` cài được trên Odoo `20.0` ngay từ Buổi 5–6 (`PEAK-1`, `PEAK-11`)** để kiểm chứng sớm.
 
-| Epic / Phase | Sprint | Buổi học | Ngày dự kiến | Cột mốc chính (Milestone) & Đầu ra (Deliverable) | Phụ trách chính | Tổng Estimate |
-| :--- | :---: | :---: | :---: | :--- | :--- | :---: |
-| **Pre-Dev: D1–D4** | Pre-Dev | `D1–D4` | `01/12–13/12/2026` | Chốt đề tài `PEAK Fleet & Transport AI`, `Odoo 20.0`, `Gemini 2.5 Flash`, hoàn thiện bộ Pre-Dev Docs (`Ready for mentor review`) & Slide mới | Cả nhóm | — |
-| **Epic 1: POC & Nền tảng Odoo 20.0** | **Sprint 1** | `S05–S07` | `15/12, 17/12, 22/12/2026` | **Milestone 1 (Early Running Module):** Docker `odoo:20` + `docker-compose.yml` chạy thông, kết quả `POC-01..05`, cài sạch `peak_fleet_ai`, xong `fleet.route.pricing`, `fleet.trip` chống trùng + `ACL/ir.rule` | Vĩ + Bảo + Phát + Quân | **46h** |
-| **Epic 2: Đặt xe AI, Cọc/Hủy & Điều phối** | **Sprint 2** | `S08–S10` | `24/12, 29/12, 31/12/2026` | **Milestone 2:** Chat Widget khách đặt xe 24/7 (`check_vehicle_availability` gồm xe chiều về, `get_route_price`, `create_booking_draft`, `escalate_to_human`), xác nhận cọc 30%/hủy hoàn cọc + Gmail/PDF, bắn cuốc 2 chiều, `suggest_vehicle_driver` & `reassign_trip` | Phát + Bảo + Vĩ | **42h** |
-| **Epic 3: Driver AI Chat, Vision & Quyết toán** | **Sprint 3** | `S11–S13` | `05/01, 07/01, 12/01/2027` | **Milestone 3 (MVP End-to-End 7 Bước):** **Chatbot Tài xế** (`get_driver_trips`, `report_trip_incident`, `update_driver_trip_chat`), Gemini Vision đọc Odometer/hóa đơn xăng + nhập tay dự phòng, đối soát tiền mặt thu hộ & quyết toán lãi/lỗ | Quân + Bảo | **34h** |
-| **Epic 4: Nâng cao & Kiểm thử Toàn diện** | **Sprint 4** | `S14–S17` | `14/01, 19/01, 21/01, 26/01/2027` | **Milestone 4:** `ir.cron` nhắc hạn đăng kiểm/bảo dưỡng, cảnh báo xăng vượt định mức (`is_full_tank`), Gmail đánh giá sau chuyến, Pivot KPI & Copilot Quản lý; chạy full bộ test + `test-report.md` | Vĩ + Bảo + Quân + Phát | **42h** |
-| **Epic 5: Đóng gói & Demo Cuối khóa** | **Sprint 5** | `S18–S19` | `28/01/2027 & 23/02/2027` *(hoặc trước Tết)* | **Milestone 5 (Release):** `installation-guide.md`, `user-guide.md`, `release-notes.md`, kiểm thử cài mới trên DB sạch và diễn tập Demo live 5 phút | Cả nhóm | **18h** |
+| Epic Jira | Sprint Jira | Buổi | Ngày dự kiến | Cột mốc chính (Milestone) & Đầu ra (Deliverable) | Phụ trách Epic | Tổng Estimate |
+| :--- | :--- | :---: | :---: | :--- | :--- | :---: |
+| **`PEAK-5` (`Done`)**: `[D1–D4] Phase 1–2: Pre-Dev & Readiness Gate` | `PEAK Sprint 1` *(gộp D3–D4)* | `D1–D4` | `01/12–14/12/2026` | Chốt đề tài `PEAK Fleet & Transport AI`, `Odoo 20.0`, `Gemini 2.5 Flash`, bộ Pre-Dev Docs `Ready for mentor review` & Slide/Word (`PEAK-2`, `PEAK-3`, `PEAK-4` đã `Done`) | **Nguyễn Duy Bảo** | **16h** |
+| **`PEAK-6` (`In Progress`)**: `[S05–S07] Phase 3: POC & Nền tảng Odoo 20.0` | `PEAK Sprint 1 (D3–S07: Odoo)` | `S05–S07` | `15/12, 17/12, 22/12/2026` | **Milestone 1 (Early Running Module):** Docker `odoo:20` + `docker-compose.yml` chạy thông, kết quả `POC-01..05`, cài sạch `peak_fleet_ai`, xong `fleet.route.pricing`, `fleet.trip` chống trùng + `ACL/ir.rule` | **Vĩ Lâm** | **46h** |
+| **`PEAK-7` (`To Do`)**: `[S08–S10] Phase 4A: Chatbot Đặt xe AI, Cọc/Hủy & Điều phối` | `PEAK Sprint 2 (S08–S10: AI)` | `S08–S10` | `24/12, 29/12, 31/12/2026` | **Milestone 2:** Chat Widget 2 kênh, 4 AI Tools đặt xe (`check_vehicle_availability` gồm xe chiều về, `get_route_price`, `create_booking_draft`, `escalate_to_human`), xác nhận cọc 30%/hủy + Gmail/PDF, bắn cuốc 2 chiều, `suggest_vehicle_driver` & `reassign_trip` | **Đỗ Ngọc Phát** | **42h** |
+| **`PEAK-8` (`To Do`)**: `[S11–S13] Phase 4B: Driver AI Chat, Vision & Quyết toán MVP` | `PEAK Sprint 3 (S11–S13: MVP)` | `S11–S13` | `05/01, 07/01, 12/01/2027` | **Milestone 3 (MVP End-to-End 7 Bước):** **Chatbot Tài xế** (`get_driver_trips`, `report_trip_incident`, `update_driver_trip_chat`), Gemini Vision đọc Odometer/hóa đơn xăng + nhập tay dự phòng, đối soát tiền mặt thu hộ & quyết toán lãi/lỗ | **Quân Nguyễn Duy** | **34h** |
+| **`PEAK-9` (`To Do`)**: `[S14–S17] Phase 5: Tính năng Nâng cao & Kiểm thử Toàn diện` | `PEAK Sprint 4 (S14–S17: QA)` | `S14–S17` | `14/01, 19/01, 21/01, 26/01/2027` | **Milestone 4:** `ir.cron` nhắc hạn đăng kiểm/bảo dưỡng, cảnh báo xăng (`is_full_tank`), Gmail đánh giá sau chuyến, Pivot KPI & Copilot Quản lý; chạy full `TC-01..TC-09` + `test-report.md` | **Quân Nguyễn Duy** | **42h** |
+| **`PEAK-10` (`To Do`)**: `[S18–S19] Phase 6: Đóng gói Triển khai & Diễn tập Demo` | `PEAK Sprint 5 (S18–S19: Demo)` | `S18–S19` | `28/01/2027 & 23/02/2027` *(hoặc cuối 01/2027)* | **Milestone 5 (Release):** `installation-guide.md`, `user-guide.md`, `release-notes.md`, kiểm thử cài mới trên DB sạch và diễn tập Demo live 5 phút | **Nguyễn Duy Bảo** | **18h** |
 
 ---
 
-## 3. Development Backlog Chi tiết (S5–S19) — Sẵn sàng nhập JIRA
+## 3. Backlog Chi tiết Đồng bộ 1-1 với JIRA (`PEAK-1`..`PEAK-26`)
 
-### Epic 1 / Sprint 1 (`S05–S07`: `15/12 – 22/12/2026`) — POC & Xương sống Odoo `20.0` (Ưu tiên chạy sớm)
+### Epic 0 / `PEAK-5` (`D1–D4`: `01/12 – 14/12/2026`) — Pre-Development & Readiness Gate (`Done`)
 
-| Task ID | Công việc cụ thể | Liên kết SRS / POC | Ưu tiên | Owner | Ngày dự kiến | Estimate | Phụ thuộc | Tiêu chí Hoàn thành (DoD) |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| `PEAK-05` | Dựng `docker-compose.yml` (`odoo:20` + `postgres:16-alpine`) + skeleton `peak_fleet_ai` & chạy `POC-01`, `POC-02` (`fleet`, `hr_fleet`, `hr_expense`, `maintenance`) | `POC-01`, `POC-02` | P0 | **Lâm Chí Vĩ** | `15/12/2026` (`S05`) | **8h** | Mentor D4 Gate | Container chạy ổn định; cài thử module skeleton exit code `0`; cập nhật log & kết quả `POC-01..02` vào docs |
-| `PEAK-06` | Tạo model `fleet.route.pricing` (bảng giá gói, định mức km/giờ, hệ số lễ/đêm, % cọc) + mở rộng `fleet.vehicle`, `hr.employee` + seed data mẫu | `FR-01` | P0 | **Đỗ Ngọc Phát** | `15–17/12/2026` (`S05–S06`) | **8h** | `PEAK-05` | Cài/nâng cấp sạch (`-i`/`-u`); tạo/sửa bảng giá có validation `> 0`; seed tuyến mẫu hiển thị trên UI |
-| `PEAK-07` | Xây dựng model `fleet.trip` (`Calendar`/`Kanban`/`Form`), ràng buộc chống trùng giờ + đệm `60p` + xuyên đêm + nghỉ phép + bảo trì + khóa row `FOR UPDATE NOWAIT` | `FR-05`, `POC-04` | P0 | **Lâm Chí Vĩ** | `17–22/12/2026` (`S06–S07`) | **12h** | `PEAK-06` | Test trùng lịch/nghỉ phép/xe bảo trì ném `ValidationError`; test 2 request song song chỉ cho 1 confirm |
-| `PEAK-08` | Thiết lập `security/ir.model.access.csv` và `security/fleet_security.xml` (`ir.rule` cho 4 nhóm nội bộ: Driver, Dispatcher, Sales, Manager) | `ACT-02..05` | P0 | **Nguyễn Duy Quân** | `17–22/12/2026` (`S06–S07`) | **8h** | `PEAK-07` | Driver chỉ đọc chuyến & chi phí của chính mình; không sửa bảng giá hay duyệt chi |
-| `PEAK-09` | Viết `gemini_client.py` (REST `gemini-2.5-flash`, `timeout=15s`, mask API key) & chạy `POC-03`, `POC-05` kiểm chứng Vision 10 ảnh mẫu + latency | `POC-03`, `POC-05` | P0 | **Nguyễn Duy Bảo** | `15–22/12/2026` (`S05–S07`) | **10h** | `PEAK-05` | Gọi Gemini thành công với JSON schema; mock test API timeout/lỗi trả fallback sạch |
+| Jira Key | Loại | Công việc cụ thể | Priority | Assignee | Ngày (`Start → Due`) | Estimate | Trạng thái |
+| :---: | :---: | :--- | :---: | :--- | :---: | :---: | :---: |
+| `PEAK-2` | Task | Khảo sát 3 mảng nghiệp vụ Odoo & báo cáo chốt đề tài D3 | High | **Đỗ Ngọc Phát** | `08/12 → 10/12/2026` | **4h** | `Done` |
+| `PEAK-3` | Task | Phân công 5 Ownership cho 4 thành viên & cập nhật Timeline 19 buổi | High | **Nguyễn Duy Bảo** | `09/12 → 14/12/2026` | **4h** | `Done` |
+| `PEAK-4` | Task | Hoàn thiện bộ Pre-Dev Docs & SRS cho `PEAK Fleet & Transport AI` | Highest | **Đỗ Ngọc Phát** | `10/12 → 14/12/2026` | **8h** | `Done` |
 
-### Epic 2 / Sprint 2 (`S08–S10`: `24/12 – 31/12/2026`) — Đặt xe AI, Cọc/Hủy, Bắn cuốc & Điều phối
+### Epic 1 / `PEAK-6` — `PEAK Sprint 1` (`S05–S07`: `15/12 – 22/12/2026`) — POC & Nền tảng Odoo `20.0`
 
-| Task ID | Công việc cụ thể | Liên kết SRS | Ưu tiên | Owner | Ngày dự kiến | Estimate | Phụ thuộc | Tiêu chí Hoàn thành (DoD) |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| `PEAK-10` | Xây dựng `fleet.ai.session`, `chat_controller.py` và Odoo Chat Widget **2 kênh** (Khách đặt xe & **Driver Chat** trên mobile/web + bảng Handover) | `FR-02`, `FR-03`, `FR-08` | P0 | **Đỗ Ngọc Phát** | `24–29/12/2026` (`S08–S09`) | **10h** | `PEAK-07` | Khách gửi tin & tài xế gửi tin/ảnh lưu đúng phiên chat; chưa tạo Lead rác khi hỏi dạo |
-| `PEAK-11` | Cài đặt 4 AI Tools đặt xe trong `ai_orchestrator.py`: `check_vehicle_availability` (gồm xe tiện chuyến chiều về), `get_route_price`, `create_booking_draft`, `escalate_to_human` | `FR-02`, `FR-03` | P0 | **Nguyễn Duy Bảo** | `24–31/12/2026` (`S08–S10`) | **12h** | `PEAK-09`, `PEAK-10` | AI trả đúng giá từ DB; gợi ý đúng xe trống chiều về; tạo Lead + Quote nháp; dừng bot khi `Negative` |
-| `PEAK-12` | Luồng Sales xác nhận cọc (`30%`), sinh `fleet.trip`, gửi Gmail xác nhận + PDF QWeb, quy tắc hủy chuyến hoàn/phạt cọc (`>=7d`/`48h–7d`/`<48h`) | `FR-04` | P0 | **Đỗ Ngọc Phát** | `29–31/12/2026` (`S09–S10`) | **10h** | `PEAK-07`, `PEAK-11` | Xác nhận cọc tạo `fleet.trip` & log Gmail; hủy ở 3 mốc tính đúng tiền hoàn/phạt và nhả xe |
-| `PEAK-13` | Cài đặt bắn cuốc 2 chiều (`referrer_id`, chuyển nhà xe ngoài) trên `fleet.trip` + Tool AI `suggest_vehicle_driver` & Wizard `reassign_trip` khi xe hỏng | `FR-06`, `FR-07`, `FR-10` | P0 | **Lâm Chí Vĩ** + **Bảo** | `29–31/12/2026` (`S09–S10`) | **10h** | `PEAK-07`, `PEAK-09` | Xe hỏng mở `maintenance.request` tự khóa xe; `reassign_trip` gợi ý xe lớn hơn/giờ lân cận và đổi chuyến sau 1 click |
+| Jira Key | Loại | Công việc cụ thể | SRS / POC | Priority | Assignee | Ngày (`Start → Due`) | Estimate | Chặn bởi (`Is blocked by`) | Tiêu chí Hoàn thành (DoD) |
+| :---: | :---: | :--- | :---: | :---: | :--- | :---: | :---: | :---: | :--- |
+| `PEAK-1` | Task | `[S05]` Chốt Odoo 20.0, dựng `docker-compose.yml` & chạy `POC-01/02` cho `peak_fleet_ai` *(In Progress)* | `POC-01, 02` | Highest | **Vĩ Lâm** | `15/12 → 15/12` | **8h** | Mentor D4 Gate | Container `odoo:20` + Postgres lên ổn định; cài module skeleton exit code `0`; ghi log POC |
+| `PEAK-11` | Task | `[S05–S06]` Tạo cấu trúc `peak_fleet_ai`, bảng giá `fleet.route.pricing` & mở rộng Xe/Tài xế | `FR-01` | Highest | **Đỗ Ngọc Phát** | `15/12 → 17/12` | **8h** | `PEAK-1` | Cài/nâng cấp sạch (`-i`/`-u`); tạo/sửa bảng giá có validation `> 0`; seed tuyến mẫu |
+| `PEAK-12` | Task | `[S06–S07]` Xây dựng `fleet.trip` (`Calendar`/`Kanban`) & khóa chống trùng lịch + `FOR UPDATE` | `FR-05`, `POC-04` | Highest | **Vĩ Lâm** | `17/12 → 22/12` | **12h** | `PEAK-11` | Test trùng giờ + đệm 60p/nghỉ phép/bảo trì ném `ValidationError`; 2 request đồng thời chỉ 1 confirm |
+| `PEAK-13` | Task | `[S06–S07]` Phân quyền `ACL` (`ir.model.access.csv`) & `ir.rule` cho 4 nhóm nội bộ | `ACT-02..05` | Highest | **Quân Nguyễn Duy** | `17/12 → 22/12` | **8h** | `PEAK-12` | Driver chỉ đọc chuyến & chi phí của chính mình; sửa bảng giá/duyệt chi ném `AccessError` |
+| `PEAK-14` | Task | `[S05–S07]` Viết `gemini_client.py` (`gemini-2.5-flash`) & chạy `POC-03`, `POC-05` Vision/Latency | `POC-03, 05` | Highest | **Nguyễn Duy Bảo** | `15/12 → 22/12` | **10h** | `PEAK-1` | Gọi Gemini thành công với JSON schema; mock API timeout/lỗi trả fallback không lộ key |
 
-### Epic 3 / Sprint 3 (`S11–S13`: `05/01 – 12/01/2027`) — Driver AI Chat, Vision & Quyết toán Lãi/Lỗ (Chốt MVP)
+### Epic 2 / `PEAK-7` — `PEAK Sprint 2` (`S08–S10`: `24/12 – 31/12/2026`) — Đặt xe AI, Cọc/Hủy & Điều phối
 
-| Task ID | Công việc cụ thể | Liên kết SRS | Ưu tiên | Owner | Ngày dự kiến | Estimate | Phụ thuộc | Tiêu chí Hoàn thành (DoD) |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| `PEAK-14` | Xây dựng `fleet.trip.checklist`, `driver_receipt_wizard.py` & **5 Tools phía Tài xế**: `get_driver_trips`, `report_trip_incident`, `update_driver_trip_chat`, `extract_odometer_and_receipt`, `create_expense_from_receipt` (+ nhập tay dự phòng) | `FR-08` | P0 | **Nguyễn Duy Quân** + **Bảo** | `05–07/01/2027` (`S11–S12`) | **20h** *(Bảo 10h, Quân 10h)* | `PEAK-08`, `PEAK-09`, `PEAK-10` | Tài xế hỏi lịch chỉ thấy chuyến mình (`ir.rule`); báo sự cố bật `mail.activity` khẩn sau 1 chạm; Vision điền sẵn Wizard, chặn `km_mới < km_cũ`; ảnh mờ mở nhập tay tạo `hr.expense` |
-| `PEAK-15` | Luồng tự tính vượt km gói, đối soát tiền mặt tài xế thu hộ, phụ cấp tài xế, hoa hồng bắn cuốc & chốt lãi/lỗ ròng chuyến (`Trip Settlement`) | `FR-09` | P0 | **Nguyễn Duy Quân** | `07–12/01/2027` (`S12–S13`) | **14h** | `PEAK-12`, `PEAK-14` | Khớp công thức quyết toán lãi/lỗ ròng với kịch bản mẫu; test trọn luồng 7 bước Core MVP |
+| Jira Key | Loại | Công việc cụ thể | SRS | Priority | Assignee | Ngày (`Start → Due`) | Estimate | Chặn bởi (`Is blocked by`) | Tiêu chí Hoàn thành (DoD) |
+| :---: | :---: | :--- | :---: | :---: | :--- | :---: | :---: | :---: | :--- |
+| `PEAK-15` | Story | `[S08–S09]` Xây dựng `fleet.ai.session`, `chat_controller` & Chat Widget 2 kênh (Khách/Tài xế) | `FR-02, 03, 08` | Highest | **Đỗ Ngọc Phát** | `24/12 → 29/12` | **10h** | `PEAK-12` | Khách nhắn chat & tài xế gửi ảnh lưu đúng session; hỏi dạo không tạo `crm.lead` rác |
+| `PEAK-16` | Story | `[S08–S10]` Cài đặt 4 AI Tools đặt xe (`check_vehicle_availability`, `get_route_price`, `create_booking_draft`, `escalate_to_human`) | `FR-02, 03` | Highest | **Nguyễn Duy Bảo** | `24/12 → 31/12` | **12h** | `PEAK-14`, `PEAK-15` | Giá khớp 100% DB; ưu tiên xe trống chiều về; khách `Negative` tắt bot + bật `mail.activity` |
+| `PEAK-17` | Story | `[S09–S10]` Luồng Sales chốt cọc 30%, sinh `fleet.trip`, Gmail/PDF & quy tắc hủy hoàn cọc | `FR-04` | Highest | **Đỗ Ngọc Phát** | `29/12 → 31/12` | **10h** | `PEAK-12`, `PEAK-16` | Xác nhận cọc sinh `fleet.trip` & log Gmail; test hủy 3 mốc tính đúng hoàn/phạt & nhả xe |
+| `PEAK-18` | Story | `[S09–S10]` Bắn cuốc 2 chiều + AI `suggest_vehicle_driver` & Wizard `reassign_trip` khi xe hỏng | `FR-06, 07, 10` | Highest | **Vĩ Lâm** | `29/12 → 31/12` | **10h** | `PEAK-12` | Mở `maintenance.request` khóa xe hỏng ngay; `reassign_trip` đổi xe sau 1 click & báo mail |
 
-### Epic 4 / Sprint 4 (`S14–S17`: `14/01 – 26/01/2027`) — Tính năng Nâng cao & Kiểm thử Toàn diện
+### Epic 3 / `PEAK-8` — `PEAK Sprint 3` (`S11–S13`: `05/01 – 12/01/2027`) — Driver AI Chat, Vision & Quyết toán MVP
 
-| Task ID | Công việc cụ thể | Liên kết SRS | Ưu tiên | Owner | Ngày dự kiến | Estimate | Phụ thuộc | Tiêu chí Hoàn thành (DoD) |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| `PEAK-16` | Nâng cao 1: `ir.cron` nhắc hạn đăng kiểm/bảo hiểm/bằng lái/km bảo dưỡng; phát hiện bất thường xăng (`is_full_tank`); Gmail đánh giá sau chuyến | `FR-10`, `FR-11` | P1 | **Lâm Chí Vĩ** + **Phát** | `14–19/01/2027` (`S14–S15`) | **12h** | `PEAK-15` | Cron tạo đúng `mail.activity`; 2 lần đổ đầy bình vượt định mức bật cờ cảnh báo trên `hr.expense` |
-| `PEAK-17` | Nâng cao 2: Báo cáo Pivot/Graph (Lãi/Lỗ đầu xe, % xe chạy rỗng, TCO) & AI Copilot cho Quản lý/Điều phối *(+ Telegram Webhook nếu dư thời gian)* | `FR-12` | P1 | **Nguyễn Duy Bảo** + **Quân** | `19–21/01/2027` (`S15–S16`) | **14h** | `PEAK-15` | Copilot truy vấn số liệu ORM thật trùng khớp Pivot view; không bịa số liệu |
-| `PEAK-18` | Hardening & QA: Chạy toàn bộ `TC-01..TC-09` (Unit/Workflow/`ir.rule`/Fallback), lập `test-report.md` & `known-issues.md`, fix bug theo Root Cause | `Test Strategy` | P0 | **Nguyễn Duy Quân** + Cả nhóm | `21–26/01/2027` (`S16–S17`) | **16h** | `PEAK-15` | Toàn bộ MVP test cases pass trên commit mới nhất; các bug P0/P1 đã đóng |
+| Jira Key | Loại | Công việc cụ thể | SRS | Priority | Assignee | Ngày (`Start → Due`) | Estimate | Chặn bởi (`Is blocked by`) | Tiêu chí Hoàn thành (DoD) |
+| :---: | :---: | :--- | :---: | :---: | :--- | :---: | :---: | :---: | :--- |
+| `PEAK-19` | Story | `[S11–S12]` Driver AI Chat & Vision: 5 AI Tools phía Tài xế & bóc tách Odometer/hóa đơn xăng | `FR-08` | Highest | **Nguyễn Duy Bảo** | `05/01 → 07/01` | **10h** | `PEAK-14` | Tài xế hỏi lịch chỉ thấy chuyến mình (`ir.rule`); báo sự cố bật `mail.activity` khẩn; Vision trả JSON đúng |
+| `PEAK-20` | Story | `[S11–S12]` Xây dựng Checklist giao/nhận xe, Wizard xác nhận 1 chạm, nhập tay dự phòng & `hr.expense` | `FR-08` | Highest | **Quân Nguyễn Duy** | `05/01 → 07/01` | **10h** | `PEAK-13` | Chặn `km_mới < km_cũ`; ảnh mờ/lỗi API mở nhập tay hoàn tất được luồng & tạo `hr.expense` |
+| `PEAK-21` | Story | `[S12–S13]` Tự tính vượt km/giờ, đối soát tiền mặt thu hộ, hoa hồng & Quyết toán Lãi/Lỗ | `FR-09`, `BR-07..09` | Highest | **Quân Nguyễn Duy** | `07/01 → 12/01` | **14h** | `PEAK-17`, `PEAK-19`, `PEAK-20` | Khớp công thức ví dụ chuẩn; hoàn tất toàn bộ chuỗi 7 bước Core MVP |
 
-### Epic 5 / Sprint 5 (`S18–S19`: `28/01/2027 & 23/02/2027`) — Đóng gói & Bàn giao Cuối khóa
+### Epic 4 / `PEAK-9` — `PEAK Sprint 4` (`S14–S17`: `14/01 – 26/01/2027`) — Tính năng Nâng cao & Kiểm thử
 
-| Task ID | Công việc cụ thể | Liên kết SRS | Ưu tiên | Owner | Ngày dự kiến | Estimate | Phụ thuộc | Tiêu chí Hoàn thành (DoD) |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| `PEAK-19` | Hoàn tất tài liệu Delivery (`installation-guide.md`, `user-guide.md`, `release-notes.md`), đóng gói sạch & test cài trên DB mới tinh | — | P0 | **Lâm Chí Vĩ** + Cả nhóm | `28/01/2027` (`S18`) | **10h** | `PEAK-18` | Thành viên khác clone repo & cài chạy sạch theo đúng hướng dẫn README/Docs |
-| `PEAK-20` | Chuẩn bị dữ liệu demo & diễn tập kịch bản Demo 5 phút (Khách chat → Chốt cọc → **Tài xế chat hỏi/báo hỏng xe `reassign_trip`** → Vision Odometer/xăng → Quyết toán lãi/lỗ) | — | P0 | Cả nhóm | `23/02/2027` (`S19`) *(hoặc `28/01` nếu thi trước Tết)* | **8h** | `PEAK-19` | Demo chạy mượt liên tục không lỗi, mỗi thành viên giải thích rõ code & nghiệp vụ phần mình |
+| Jira Key | Loại | Công việc cụ thể | SRS / Test | Priority | Assignee | Ngày (`Start → Due`) | Estimate | Chặn bởi (`Is blocked by`) | Tiêu chí Hoàn thành (DoD) |
+| :---: | :---: | :--- | :---: | :---: | :--- | :---: | :---: | :---: | :--- |
+| `PEAK-22` | Story | `[S14–S15]` Nâng cao: `ir.cron` nhắc hạn đăng kiểm/bảo dưỡng, cảnh báo xăng `is_full_tank` & Gmail đánh giá | `FR-10, 11` | High | **Vĩ Lâm** | `14/01 → 19/01` | **12h** | `PEAK-21` | Cron tạo đúng `mail.activity`; 2 lần đổ đầy bình vượt định mức bật cờ cảnh báo `hr.expense` |
+| `PEAK-23` | Story | `[S15–S16]` Nâng cao: Báo cáo Pivot/Graph (Lãi/Lỗ, Chạy rỗng, TCO) & AI Copilot Quản lý | `FR-12` | High | **Nguyễn Duy Bảo** | `19/01 → 21/01` | **14h** | `PEAK-21` | Copilot truy vấn số liệu ORM thật khớp 100% Pivot view trong Odoo, không bịa số |
+| `PEAK-24` | Task | `[S16–S17]` Hardening & QA: Chạy full `TC-01..TC-09`, lập `test-report.md`, `known-issues` & fix bug | `Test Strategy` | Highest | **Quân Nguyễn Duy** | `21/01 → 26/01` | **16h** | `PEAK-21` | Toàn bộ MVP + phân quyền + fallback test pass trên commit mới nhất; các bug P0/P1 đã đóng |
+
+### Epic 5 / `PEAK-10` — `PEAK Sprint 5` (`S18–S19`: `28/01/2027 & 23/02/2027`) — Đóng gói & Demo
+
+| Jira Key | Loại | Công việc cụ thể | Priority | Assignee | Ngày (`Start → Due`) | Estimate | Chặn bởi (`Is blocked by`) | Tiêu chí Hoàn thành (DoD) |
+| :---: | :---: | :--- | :---: | :--- | :---: | :---: | :---: | :--- |
+| `PEAK-25` | Task | `[S18]` Viết tài liệu Delivery (`installation/user guide`, `release notes`) & test cài DB mới sạch | Highest | **Vĩ Lâm** | `28/01 → 28/01` | **10h** | `PEAK-24` | Thành viên khác clone repo & cài chạy sạch (`-i peak_fleet_ai`) theo đúng hướng dẫn |
+| `PEAK-26` | Task | `[S19]` Chuẩn bị dữ liệu demo & diễn tập kịch bản Demo live 5 phút *(có thể đẩy cuối 01/2027 nếu thi trước Tết)* | Highest | **Nguyễn Duy Bảo** | `23/02 → 23/02` | **8h** | `PEAK-25` | Demo chạy mượt 7 bước không lỗi, 4 thành viên giải thích rõ phần mình code |
