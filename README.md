@@ -66,13 +66,21 @@ Chi tiết phân công trách nhiệm và thỏa thuận làm việc xem tại [
 
 ## 4. Hướng dẫn Chuẩn bị Môi trường Phát triển (Development Setup)
 
-> **Lưu ý hiện trạng:** Hiện tại đang ở tuần Pre-Development (chuẩn bị tài liệu trước Buổi 5). Bộ file `docker-compose.yml` và skeleton `odoo_addons/peak_fleet_ai/` sẽ được tạo ở mốc **S4–S5 (POC & Module Foundation)** ngay sau khi Mentor duyệt Readiness Gate.
+> **Lưu ý hiện trạng:** Bộ tài liệu Pre-Development đã sẵn sàng ở trạng thái **`Ready for mentor review`**. Bộ file `docker-compose.yml` và skeleton `odoo_addons/peak_fleet_ai/` sẽ được tạo ở **Buổi 5 (`15/12/2026` — POC & Module Foundation)** ngay sau khi Mentor duyệt Readiness Gate.
 
 ### Yêu cầu tiên quyết (Prerequisites)
 - **Git**
 - **Python 3.12+** *(đã kiểm chứng trên máy Leader: `Python 3.13.7`)*
 - **Docker Desktop & Docker Compose** *(đã kiểm chứng trên máy Leader: `Docker 29.7.2`)*
 - **Google Gemini API Key** miễn phí tạo từ Google AI Studio (mỗi thành viên tự giữ key riêng, không chia sẻ công khai)
+
+Kiểm tra nhanh trên terminal trước khi bắt đầu Buổi 5:
+```powershell
+git --version
+python --version
+docker --version
+docker compose version
+```
 
 ### Các bước thiết lập trên máy cá nhân
 1. **Clone repository và chuyển sang nhánh làm việc:**
@@ -96,8 +104,8 @@ Chi tiết phân công trách nhiệm và thỏa thuận làm việc xem tại [
    - `GMAIL_SMTP_USER`, `GMAIL_SMTP_APP_PASSWORD`: tài khoản Gmail test gửi thông báo *(tùy chọn khi test luồng email)*
 4. **Quy trình chạy Docker & cài module (áp dụng ngay từ Buổi 5 khi có `docker-compose.yml` và `odoo_addons/peak_fleet_ai`):**
    - Khởi động container Odoo + PostgreSQL: `docker compose up -d`
-   - Cài đặt sạch module trên DB test: `odoo -d <db> -i peak_fleet_ai --stop-after-init`
-   - Nâng cấp sau khi sửa code: `odoo -d <db> -u peak_fleet_ai --stop-after-init`
+   - Cài đặt sạch module trên DB test *(chạy trong container Odoo)*: `docker compose exec <odoo-service> odoo -d <db> -i peak_fleet_ai --stop-after-init`
+   - Nâng cấp sau khi sửa code *(chạy trong container Odoo)*: `docker compose exec <odoo-service> odoo -d <db> -u peak_fleet_ai --stop-after-init`
    - Truy cập giao diện Odoo tại `http://localhost:8069` (hoặc cổng `ODOO_PORT` trong `.env`).
 
 ---
