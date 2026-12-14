@@ -1,9 +1,13 @@
-# Luồng Hoạt động Chính của Hệ thống (Chi tiết & Dễ hiểu)
+# Luồng Hoạt động Chính của Hệ thống — Kịch bản Minh họa End-to-End
 
-> **Document Owner:** Đỗ Ngọc Phát (`@dongocphat007-ctrl` — Business & Product)  
-> **Liên quan:** [Phân tích Nghiệp vụ](business-analysis.md) · [SRS & MVP Scope](srs.md) · [Project Brief](topic-discovery.md)
->
-> **Cách đọc tài liệu này:** Mỗi bước được kể bằng **một ví dụ xuyên suốt** (anh Minh thuê xe đi Vũng Tàu), sau đó có **sơ đồ nhỏ** và **bảng "ai làm gì"**. Số tiền, số km là **số giả định để minh họa**. Mục cần nhóm chốt đánh dấu **[CẦN CHỐT]**. Mã `BR-xx`, `FR-xx` trỏ về `business-analysis.md` và `srs.md`.
+- **Tác giả (Author):** Đỗ Ngọc Phát (`@dongocphat007-ctrl` — Business & Product)
+- **Người đóng góp (Contributors):** Nguyễn Duy Bảo (`@em123ngao-arch`)
+- **Reviewer nội bộ:** Nguyễn Duy Bảo (`@em123ngao-arch`), Nguyễn Duy Quân (`@nguyenduyquan0609-cyber`)
+- **Ngày cập nhật:** `14/12/2026` *(chuyển đúng thư mục `docs/requirements/`, chốt 2 điểm `[ĐÃ CHỐT]`, đồng bộ `Driver Chat` & `BR-07..BR-13`)*
+- **Trạng thái tài liệu:** `Ready for mentor review`
+- **Tài liệu liên quan:** [Phân tích Nghiệp vụ](business-analysis.md) · [SRS & MVP Scope](srs.md) · [Project Brief](topic-discovery.md)
+
+> **Cách đọc tài liệu này:** Tài liệu này minh họa trực quan chuỗi quy trình `Order-to-Settlement` (đã đặc tả ở [business-analysis.md](business-analysis.md)) bằng **một ví dụ xuyên suốt** (*anh Minh thuê xe đi Vũng Tàu*), kèm sơ đồ nhỏ và bảng *"ai làm gì"*. Số tiền, số km là **số giả định để minh họa**. Mã `BR-xx`, `FR-xx` trỏ trực tiếp về [business-analysis.md](business-analysis.md) và [srs.md](srs.md).
 
 ---
 
@@ -26,9 +30,9 @@ flowchart LR
 | 1 | Khách + AI chat | Trả lời xe trống, báo giá từ dữ liệu thật | Lead + Báo giá nháp |
 | 2 | Sales | Không (Sales tự quyết) | Chuyến `fleet.trip` được tạo, khách nhận Gmail |
 | 3 | Điều phối viên | Gợi ý cặp Xe + Tài xế hợp lệ | Chuyến có xe + tài xế, lịch bị khóa |
-| 4 | Tài xế | Đọc số km từ ảnh Odometer | Chuyến chuyển `Đang chạy` |
-| 5 | Tài xế | Đọc hóa đơn xăng/BOT từ ảnh | Phiếu chi gắn đúng chuyến + xe |
-| 6 | Tài xế + hệ thống | Đọc Odometer cuối | Biết phụ phí vượt km/giờ, tiền thu hộ |
+| 4 | Tài xế | **Driver Chat** (`get_driver_trips`, checklist) + đọc số km từ ảnh Odometer | Chuyến chuyển `Đang chạy` |
+| 5 | Tài xế | Đọc hóa đơn xăng/BOT từ ảnh; **Driver Chat** báo kẹt xe/hỏng xe (`report_trip_incident`) | Phiếu chi gắn đúng chuyến + xe (hoặc cảnh báo khẩn) |
+| 6 | Tài xế + hệ thống | **Driver Chat** (`update_driver_trip_chat`) + đọc Odometer cuối | Biết phụ phí vượt km/giờ, tiền thu hộ |
 | 7 | Kế toán / Quản lý | Không | Chuyến `Hoàn thành`, có lãi/lỗ ròng |
 
 **Nguyên tắc xuyên suốt:** AI chỉ **gợi ý và đọc ảnh**. Mọi thao tác ghi dữ liệu quan trọng (chốt cọc, gán xe, duyệt chi, đóng chuyến) đều do **người bấm xác nhận** (`BR-05`).
@@ -153,7 +157,7 @@ Odoo kiểm tra các điều kiện sau trước khi cho gán:
 
 ### Bước 4 — Giao xe & Khởi hành
 
-**Chuyện gì xảy ra:** Sáng thứ Bảy, tài xế Tâm nhận xe. Anh mở ứng dụng, tích **Checklist trước chuyến** (lốp, đèn, nhiên liệu, vệ sinh, giấy tờ trên xe), rồi chụp ảnh công-tơ-mét: `42.000 km`.
+**Chuyện gì xảy ra:** Sáng thứ Bảy, tài xế Tâm mở khung **Driver Chat** trên điện thoại nhắn: *"Hôm nay tôi chạy chuyến nào, khách đã cọc bao nhiêu?"* — AI (`get_driver_trips`, chỉ trả đúng chuyến của anh Tâm theo `ir.rule`) báo ngay giờ đón, SĐT anh Minh và số tiền mặt dự kiến thu. Sau đó anh Tâm nhắn kèm chụp ảnh: *"Chuẩn bị khởi hành, lốp/đèn/máy lạnh bình thường"* và ảnh công-tơ-mét `42.000 km`.
 
 ```mermaid
 flowchart TD
@@ -169,8 +173,8 @@ flowchart TD
 
 | Ai | Làm gì |
 | :--- | :--- |
-| **Tài xế** | Tích checklist; chụp ảnh; bấm xác nhận 1 chạm (hoặc nhập tay). |
-| **AI** | Đọc số km trên ảnh (`extract_odometer_and_receipt`). |
+| **Tài xế** | Chat hỏi lịch/tiền thu hộ (`get_driver_trips`); nhắn/tích checklist (`update_driver_trip_chat`); chụp ảnh; bấm xác nhận 1 chạm (hoặc nhập tay). |
+| **AI** | Trả đúng lịch chuyến của tài xế đó, gom thông tin checklist và đọc số km trên ảnh (`extract_odometer_and_receipt`). |
 | **Odoo** | Kiểm tra số mới `>=` số trước đó và không tăng vô lý (`BR-05`); lưu ảnh làm chứng từ; chuyển trạng thái `Đang chạy`. |
 
 **Vì sao cần bước xác nhận:** AI có thể đọc nhầm số. Tài xế nhìn lại và bấm xác nhận để dữ liệu đáng tin cậy.
@@ -195,7 +199,7 @@ flowchart TD
 
 ### Bước 6 — Trả khách & Tự tính phát sinh
 
-**Chuyện gì xảy ra:** Tối Chủ nhật, anh Tâm trả khách xong, làm **Checklist sau chuyến** (ghi hư hỏng nếu có), chụp Odometer cuối: `42.310 km`. Hệ thống tự tính, anh không phải nhẩm.
+**Chuyện gì xảy ra:** Tối Chủ nhật, anh Tâm trả khách xong, nhắn vào **Driver Chat**: *"Đã trả khách xong, thu hộ 3.215.000đ tiền mặt, xe bình thường"* (`update_driver_trip_chat`), làm **Checklist sau chuyến** và chụp Odometer cuối `42.310 km`. Hệ thống tự tính, anh không phải nhẩm.
 
 ```mermaid
 flowchart TD
@@ -239,7 +243,7 @@ flowchart TD
     F --> G["Ghi Lãi / Lỗ ròng vào sổ đầu xe"]
 ```
 
-**Tiền tài xế nộp** **[CẦN CHỐT]:** Giả định tài xế tự ứng xăng và BOT (`770.000đ`) được trừ khi nộp: `3.215.000 − 770.000` = **`2.445.000đ`**. Nhóm cần chốt: khấu trừ khi nộp hay hoàn ứng riêng.
+**Tiền tài xế nộp `[ĐÃ CHỐT]` (`BR-09`):** Tài xế tự ứng xăng và BOT có hóa đơn hợp lệ (`770.000đ`) **được khấu trừ thẳng khi nộp tiền mặt thu hộ**: `3.215.000 − 770.000` = **`2.445.000đ`**. Trường hợp khách chuyển khoản `100%` (tài xế không cầm tiền mặt), kế toán hoàn ứng riêng cho tài xế qua phiếu chi `hr.expense`.
 
 **Lãi/Lỗ ròng của chuyến (`FR-09`):**
 
@@ -253,7 +257,7 @@ flowchart TD
 | **Tổng chi phí** | **`1.655.000đ`** |
 | **Lãi ròng** (`4.370.000 − 1.655.000`) | **`2.715.000đ`** |
 
-**[CẦN CHỐT]:** Hoa hồng tính trên giá hợp đồng hay gồm cả phụ phí? Ví dụ này tính trên giá hợp đồng, không gồm phụ phí.
+**Công thức hoa hồng `[ĐÃ CHỐT]` (`BR-08`):** Hoa hồng bắn cuốc tính theo `%` trên **giá hợp đồng gốc** (`3.850.000đ`), không tính trên phần phụ phí vượt km/giờ phát sinh dọc đường.
 
 ---
 
@@ -261,16 +265,15 @@ flowchart TD
 
 ### 4.1. Xe hỏng giữa chuyến
 
-**Tình huống:** Đang chạy trên đường, xe của anh Tâm nổ lốp, không đi tiếp được.
+**Tình huống:** Đang chạy trên đường, xe của anh Tâm nổ lốp, anh nhắn ngay vào **Driver Chat**: *"Xe 51A-123.45 bị nổ lốp ở Long Thành, không đi tiếp được"*.
 
 ```mermaid
 flowchart TD
-    A["Tài xế báo xe hỏng"] --> B["Điều phối chạy reassign_trip"]
-    B --> C["AI tìm xe thay: cùng cỡ,<br/>nếu không có thì xe lớn hơn<br/>hoặc khung giờ lân cận"]
-    C --> D["Điều phối xác nhận 1 chạm"]
-    D --> E["Đổi xe cho chuyến"]
-    D --> F["Mở maintenance.request<br/>khóa xe hỏng"]
-    D --> G["Gmail báo khách có xe thay"]
+    A["Tài xế nhắn báo hỏng xe trên Driver Chat"] --> B["AI gọi report_trip_incident → Tài xế xác nhận 1 chạm"]
+    B --> C["Bật cảnh báo khẩn cho Điều phối & chạy reassign_trip"]
+    C --> D["AI tìm xe thay: cùng cỡ, nếu không có thì xe lớn hơn hoặc giờ lân cận"]
+    D --> E["Điều phối xác nhận 1 chạm đổi xe"]
+    E --> F["Mở maintenance.request khóa xe hỏng & gửi Gmail báo khách"]
 ```
 
 Chi phí cứu hộ/sửa chữa tính cho **xe hỏng**, không tính cho chuyến thay thế (`BR-13`).
@@ -305,9 +308,9 @@ Khi điều phối không còn xe phù hợp, thay vì từ chối khách, ghi n
 | **Khách** | Nhắn nhu cầu → để lại tên, SĐT → chuyển cọc → nhận Gmail xác nhận | Bước 1, 2 |
 | **Sales** | Gọi xác nhận 30 giây → bấm Xác nhận cọc; xử lý ca Handover; xử lý hủy | Bước 2, ngoại lệ |
 | **Điều phối** | Nhờ AI gợi ý → chọn Xe + Tài xế → ghi nguồn chuyến; xử lý xe hỏng; mở phiếu bảo dưỡng | Bước 3, luồng phụ |
-| **Tài xế** | Checklist + ảnh Odometer đầu → chụp hóa đơn dọc đường → Checklist + Odometer cuối → nộp tiền thu hộ | Bước 4, 5, 6, 7 |
+| **Tài xế** | **Driver Chat** (hỏi lịch, checklist, báo sự cố/kẹt xe, chốt trả khách) + chụp ảnh Odometer/hóa đơn → xác nhận 1 chạm → nộp tiền thu hộ | Bước 4, 5, 6, 7 |
 | **Kế toán / Quản lý** | Đối soát tiền mặt → duyệt phiếu chi + hoa hồng → đóng chuyến → xem lãi/lỗ | Bước 7 |
-| **AI** | Trả lời + báo giá, gợi ý điều phối, đọc ảnh. **Không** tự chốt, tự duyệt | Bước 1, 3, 4, 5, 6 |
+| **AI** | Chat đặt xe & báo giá thật; **Driver Chat** (trả lịch, gom checklist/sự cố); gợi ý điều phối; đọc ảnh. **Không** tự chốt, tự duyệt | Bước 1, 3, 4, 5, 6 |
 
 ## 6. Dữ liệu được tạo ra qua từng bước
 

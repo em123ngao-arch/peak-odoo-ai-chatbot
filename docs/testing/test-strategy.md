@@ -1,7 +1,11 @@
 # Chiến lược Kiểm thử — Testing Strategy (`PEAK Fleet & Transport AI`)
 
-> **Document Owner:** Nguyễn Duy Quân (`@nguyenduyquan0609-cyber` — Quality & Verification)  
-> **Phạm vi tài liệu (Buổi 3 Slide 23 & 25):** Tài liệu này xác định **phương pháp và tiêu chí kiểm chứng cho MVP** trước khi code ở Buổi 5. Báo cáo kết quả thực tế (`test-report.md`) và danh sách lỗi (`known-issues.md`) sẽ được tạo sau khi triển khai ở Phase 5 (S16–S17).
+- **Tác giả (Author):** Nguyễn Duy Quân (`@nguyenduyquan0609-cyber` — Quality & Verification)
+- **Người đóng góp (Contributors):** Nguyễn Duy Bảo (`@em123ngao-arch`)
+- **Reviewer nội bộ:** Đỗ Ngọc Phát (`@dongocphat007-ctrl`)
+- **Ngày cập nhật:** `14/12/2026` *(bổ sung kịch bản kiểm thử Chatbot Tài xế theo góp ý D4)*
+- **Trạng thái tài liệu:** `Ready for mentor review`
+- **Phạm vi tài liệu (Buổi 3 Slide 23 & 25):** Tài liệu này xác định **phương pháp và tiêu chí kiểm chứng cho MVP** trước khi code ở Buổi 5. Báo cáo kết quả thực tế (`test-report.md`) và danh sách lỗi (`known-issues.md`) sẽ được tạo sau khi triển khai ở Phase 5 (S16–S17).
 
 ---
 
@@ -35,6 +39,6 @@
 | `TC-04` | `FR-04` | Xác nhận cọc trên Báo giá nháp; kiểm tra 3 case hủy chuyến: trước `10 ngày`, trước `3 ngày`, trước `12 giờ`. | Xác nhận cọc tạo 1 `fleet.trip` & log mail; hoàn/phạt tính đúng `100%` / `50%` / `0%` và giải phóng lịch xe. |
 | `TC-05` | `FR-05` | Gán 2 chuyến cách nhau `30 phút` (< đệm 60p); gán chuyến xuyên đêm chồng lấn; gán tài xế có `hr.leave` đã duyệt; gán xe đang có `maintenance.request`; bắn 2 request confirm cùng lúc trên 1 xe. | Tất cả các case vi phạm bị chặn bằng `ValidationError`/`UserError`; khi chạy đồng thời chỉ có đúng 1 chuyến vào `Confirmed`. |
 | `TC-06` | `FR-06`, `FR-10` | Xe A đang chạy bị báo hỏng → mở `maintenance.request` và gọi `reassign_trip`. | Xe A bị khóa ngay khỏi danh sách xe trống; AI đề xuất xe cùng cỡ hoặc lớn hơn đang rảnh; xác nhận xong chuyển chuyến & gửi mail báo khách. |
-| `TC-07` | `FR-07`, `FR-08` | Tài xế làm Checklist, tải ảnh Odometer đầu `45.000` & cuối `45.320` (vượt 40km) + ảnh hóa đơn xăng `820.000đ`; thử nhập `km_cuối = 44.900`; thử giả lập ảnh mờ / Gemini timeout. | Ảnh rõ hiện tóm tắt chờ 1 chạm → xác nhận tạo `hr.expense` + cộng đúng phụ phí `40 * 12.000 = 480.000đ`; `km_cuối < km_đầu` bị chặn; ảnh mờ/timeout mở form nhập tay hoàn tất được chuyến. |
+| `TC-07` | `FR-07`, `FR-08` | **Driver Chat & Vision:** Tài xế A chat hỏi lịch hôm nay; chat báo hỏng xe/kẹt xe (`report_trip_incident`); nhắn Checklist + tải ảnh Odometer đầu `45.000` & cuối `45.320` (vượt 40km) + ảnh hóa đơn xăng `820.000đ`; thử nhập `km_cuối = 44.900`; thử giả lập ảnh mờ / Gemini timeout. | Hỏi lịch chỉ trả đúng chuyến của Tài xế A; báo sự cố tạo `mail.activity` khẩn sau 1 chạm; ảnh rõ hiện tóm tắt chờ 1 chạm → xác nhận tạo `hr.expense` + cộng `480.000đ`; `km_cuối < km_đầu` bị chặn; ảnh mờ/timeout mở form nhập tay hoàn tất được chuyến. |
 | `TC-08` | `FR-09`, `ir.rule` | Tài xế A đăng nhập tìm chuyến của Tài xế B; Kế toán đối soát tiền mặt thu hộ, duyệt chi & đóng chuyến có hoa hồng bắn cuốc `10%`. | Tài xế A chỉ thấy chuyến & phiếu chi của mình; công thức Lãi ròng chuyến khớp chính xác 100%. |
 | `TC-09` | Reliability | Ngắt mạng / đặt `AI_API_KEY` sai / ép Gemini trả chuỗi không phải JSON khi khách đang chat. | Hệ thống không trả lỗi HTTP 500; log lỗi rõ (không lộ key), lưu nguyên tin nhắn và chuyển sang thông báo fallback / Handover. |

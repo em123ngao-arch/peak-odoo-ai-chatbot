@@ -1,7 +1,10 @@
 # Project Brief & Khảo sát Chọn Đề tài — `PEAK Fleet & Transport AI`
 
-> **Document Owner:** Đỗ Ngọc Phát (`@dongocphat007-ctrl` — Business & Product)  
-> **Trạng thái:** Đã chốt hướng đề tài sau phản hồi Review D3 của Mentor (trình bày lại hoàn chỉnh ở D4).
+- **Tác giả (Author):** Đỗ Ngọc Phát (`@dongocphat007-ctrl` — Business & Product)
+- **Người đóng góp (Contributors):** Nguyễn Duy Bảo (`@em123ngao-arch`)
+- **Reviewer nội bộ:** Nguyễn Duy Quân (`@nguyenduyquan0609-cyber`)
+- **Ngày cập nhật:** `14/12/2026` *(cập nhật chốt Odoo 20.0, Gemini 2.5 Flash & Chatbot Tài xế theo góp ý D4)*
+- **Trạng thái tài liệu:** `Ready for mentor review`
 
 ---
 
@@ -18,8 +21,11 @@
   3. **Lãng phí chiều về & sai sót "bắn cuốc":** Xe chạy 1 chiều xong phải quay đầu rỗng tốn xăng; việc ghi nhận bạn bè/CTV giới thiệu khách ("bắn cuốc" chia hoa hồng 10–15%) bằng sổ tay dễ quên/sai lệch.
   4. **Áp lực nhập liệu của tài xế & thất thoát dòng tiền:** Tài xế chạy ngoài đường ngại mở phần mềm gõ công-tơ-mét và hóa đơn xăng giấy; kế toán thiếu chứng từ gắn theo chuyến và khó đối soát tiền mặt tài xế thu hộ cuối chuyến.
 - **Mục tiêu dự án & Đóng góp của AI (Level 3–4 Tool Calling & Vision):**
-  - Đóng gói thành **1 Odoo Community Custom Module cài đặt sạch**, tối ưu **trọn quy trình khép kín 7 bước** từ lúc khách nhắn tin hỏi xe đến lúc quyết toán lãi/lỗ từng chuyến và từng đầu xe.
-  - AI không chỉ trả lời FAQ mà trực tiếp gọi Tool kiểm tra lịch xe trống thực tế (ưu tiên **xe tiện chuyến chiều về**), lấy giá chuẩn từ bảng giá gói (không bịa giá), tạo Lead + Báo giá nháp, gợi ý điều phối/đổi xe khẩn cấp khi hỏng xe (`reassign_trip`), và dùng **Gemini Vision** đọc ảnh Odometer + hóa đơn xăng để tự cập nhật km, tính vượt định mức và lập phiếu chi (có bước xác nhận & nhập tay dự phòng).
+  - **Đóng gói trên nền tảng:** **1 Odoo `20.0` Community Custom Module (`peak_fleet_ai`)** + **Google Gemini API (`gemini-2.5-flash` Free Tier)**, tối ưu **trọn quy trình khép kín 7 bước** từ lúc khách nhắn tin hỏi xe đến lúc quyết toán lãi/lỗ từng chuyến và từng đầu xe.
+  - **AI phục vụ đa vai trò (Chatbot 2 kênh Khách + Tài xế/Nội bộ — Level 3–4):**
+    - *Phía Khách hàng & Sales:* Trả lời 24/7, gọi Tool kiểm tra lịch xe trống thực tế (ưu tiên **xe tiện chuyến chiều về**), lấy giá chuẩn từ bảng giá gói (không bịa giá), tạo Lead + Báo giá nháp & bàn giao khi bức xúc.
+    - *Phía Điều phối viên:* Gợi ý cặp Xe + Tài xế hợp lệ, hỗ trợ đổi xe khẩn cấp khi hỏng xe (`reassign_trip`).
+    - *Phía Tài xế (Driver AI Assistant):* Tài xế chat trực tiếp bằng ngôn ngữ tự nhiên ngay trên điện thoại để hỏi lịch chạy/số tiền cần thu hộ (`get_driver_trips`), khai báo checklist & trả khách (`update_driver_trip_chat`), báo sự cố/kẹt xe giữa đường (`report_trip_incident`) và gửi ảnh Odometer/hóa đơn xăng qua **Gemini Vision** tạo phiếu chi (có nút xác nhận 1 chạm & nhập tay dự phòng).
 - **Phạm vi & Ranh giới (Scope Boundaries):**
   - **Trong phạm vi:** Xe dịch vụ hợp đồng chở khách (4–45 chỗ), đặt cọc & quy tắc hủy hoàn cọc, lịch điều phối `Calendar`/`Kanban`, bắn cuốc 2 chiều, ảnh Odometer/xăng & đối soát tiền mặt tài xế, quyết toán lãi/lỗ chuyến, khóa xe khi bảo dưỡng (`maintenance`), và các mục Nâng cao (nhắc đăng kiểm `ir.cron`, bất thường nhiên liệu, đánh giá sau chuyến, Dashboard KPI & Copilot).
   - **Ngoài phạm vi (Explicitly Excluded):** Bãi giữ xe quẹt thẻ (Parking), bán vé chọn từng ghế sơ đồ kiểu xe khách tuyến cố định, gửi hàng hóa bưu cục/chành xe, lắp đặt phần cứng GPS/Camera thật, Google Maps API trả phí, SMS/Zalo ZNS trả phí, cổng thanh toán ngân hàng thật, và mọi module Odoo Enterprise (`Rental`, `Gantt`, `Planning`, `Helpdesk`, `Payroll`).
