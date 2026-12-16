@@ -3,7 +3,7 @@
 - **Tác giả (Author):** Đỗ Ngọc Phát (`@dongocphat007-ctrl` — Business & Product)
 - **Người đóng góp (Contributors):** Nguyễn Duy Bảo (`@em123ngao-arch`)
 - **Reviewer nội bộ:** Nguyễn Duy Quân (`@nguyenduyquan0609-cyber`)
-- **Ngày cập nhật:** `14/12/2026` *(cập nhật chốt Odoo 20.0, Gemini 2.5 Flash & Chatbot Tài xế theo góp ý D4)*
+- **Ngày cập nhật:** `16/12/2026` *(cập nhật Odoo 20.0 đã kiểm chứng `POC-01/02`, `gemini-3.5-flash-lite` & chống overbooking theo góp ý D5)*
 - **Trạng thái tài liệu:** `Ready for mentor review`
 
 ---
@@ -21,7 +21,7 @@
   3. **Lãng phí chiều về & sai sót "bắn cuốc":** Xe chạy 1 chiều xong phải quay đầu rỗng tốn xăng; việc ghi nhận bạn bè/CTV giới thiệu khách ("bắn cuốc" chia hoa hồng 10–15%) bằng sổ tay dễ quên/sai lệch.
   4. **Áp lực nhập liệu của tài xế & thất thoát dòng tiền:** Tài xế chạy ngoài đường ngại mở phần mềm gõ công-tơ-mét và hóa đơn xăng giấy; kế toán thiếu chứng từ gắn theo chuyến và khó đối soát tiền mặt tài xế thu hộ cuối chuyến.
 - **Mục tiêu dự án & Đóng góp của AI (Level 3–4 Tool Calling & Vision):**
-  - **Đóng gói trên nền tảng:** **1 Odoo `20.0` Community Custom Module (`peak_fleet_ai`)** + **Google Gemini API (`gemini-2.5-flash` Free Tier)**, tối ưu **trọn quy trình khép kín 7 bước** từ lúc khách nhắn tin hỏi xe đến lúc quyết toán lãi/lỗ từng chuyến và từng đầu xe.
+  - **Đóng gói trên nền tảng:** **1 Odoo `20.0` Community Custom Module (`peak_fleet_ai`)** + **Google Gemini API (`gemini-3.5-flash-lite` Free Tier)**, tối ưu **trọn quy trình khép kín 7 bước** từ lúc khách nhắn tin hỏi xe đến lúc quyết toán lãi/lỗ từng chuyến và từng đầu xe.
   - **AI phục vụ đa vai trò (Chatbot 2 kênh Khách + Tài xế/Nội bộ — Level 3–4):**
     - *Phía Khách hàng & Sales:* Trả lời 24/7, gọi Tool kiểm tra lịch xe trống thực tế (ưu tiên **xe tiện chuyến chiều về**), lấy giá chuẩn từ bảng giá gói (không bịa giá), tạo Lead + Báo giá nháp & bàn giao khi bức xúc.
     - *Phía Điều phối viên:* Gợi ý cặp Xe + Tài xế hợp lệ, hỗ trợ đổi xe khẩn cấp khi hỏng xe (`reassign_trip`).

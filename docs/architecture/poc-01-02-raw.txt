@@ -1,0 +1,74 @@
+﻿=== [1] docker compose exec -T odoo odoo -d odoo_peak -u peak_fleet_ai --stop-after-init ===
+docker : 2026-12-16 14:22:09,650 36 INFO ? odoo: Odoo version 20.0-20261203
+ 
+2026-12-16 14:22:09,651 36 INFO ? odoo: Using configuration file at /etc/odoo/odoo.conf
+2026-12-16 14:22:09,651 36 INFO ? odoo: addons paths: _NamespacePath(['/usr/lib/python3/dist-packages/odoo/addons', 
+'/var/lib/odoo/addons/20.0', '/mnt/extra-addons', '/usr/lib/python3/dist-packages/addons'])
+2026-12-16 14:22:09,651 36 INFO ? odoo: database: odoo@db:5432
+2026-12-16 14:22:10,254 36 INFO odoo_peak odoo.modules.loading: loading 1 modules...
+2026-12-16 14:22:10,258 36 INFO odoo_peak odoo.modules.loading: 1 modules loaded in 0.00s, 0 queries (+0 extra)
+2026-12-16 14:22:10,286 36 INFO odoo_peak odoo.modules.loading: updating modules list
+2026-12-16 14:22:10,301 36 INFO odoo_peak odoo.addons.base.models.ir_module: ALLOW access to module.update_list on [] 
+to user __system__ #1 via n/a
+2026-12-16 14:22:11,271 36 INFO odoo_peak odoo.addons.base.models.ir_module: ALLOW access to module.button_upgrade on 
+['PEAK Fleet & Transport AI'] to user __system__ #1 via n/a
+2026-12-16 14:22:11,272 36 INFO odoo_peak odoo.addons.base.models.ir_module: ALLOW access to module.update_list on 
+['PEAK Fleet & Transport AI'] to user __system__ #1 via n/a
+2026-12-16 14:22:11,719 36 INFO odoo_peak odoo.addons.base.models.ir_module: ALLOW access to module.button_install on 
+[] to user __system__ #1 via n/a
+2026-12-16 14:22:11,767 36 INFO odoo_peak odoo.modules.loading: loading 88 modules...
+2026-12-16 14:22:12,017 36 WARNING odoo_peak odoo.addons.mail.controllers.attachment: markdown2 is not installed, 
+markdown will not be rendered
+2026-12-16 14:22:12,562 36 INFO odoo_peak odoo.modules.loading: Loading module peak_fleet_ai (83/88)
+2026-12-16 14:22:12,790 36 INFO odoo_peak odoo.registry: Caches invalidated, signaling through the database: 
+['default', 'stable']
+2026-12-16 14:22:12,793 36 INFO odoo_peak odoo.modules.loading: Module peak_fleet_ai loaded in 0.23s, 15 queries (+15 
+other)
+2026-12-16 14:22:12,810 36 INFO odoo_peak odoo.modules.loading: 88 modules loaded in 1.04s, 15 queries (+15 extra)
+2026-12-16 14:22:13,231 36 INFO odoo_peak odoo.registry: Registry changed, signaling through the database
+2026-12-16 14:22:13,238 36 INFO odoo_peak odoo.registry: verifying fields for every extended model
+2026-12-16 14:22:13,893 36 INFO odoo_peak odoo.modules.loading: Modules loaded.
+2026-12-16 14:22:13,905 36 INFO odoo_peak odoo.registry: Registry changed, signaling through the database
+2026-12-16 14:22:13,910 36 INFO odoo_peak odoo.registry: Registry loaded in 3.695s
+2026-12-16 14:22:13,910 36 INFO odoo_peak odoo.service.server.ThreadedServer: Initiating shutdown
+2026-12-16 14:22:13,910 36 INFO odoo_peak odoo.service.server.ThreadedServer: Hit CTRL-C again or send a second signal 
+to force the shutdown.
+2026-12-16 14:22:13,910 36 INFO odoo_peak odoo.addons.bus.websocket: Disconnecting 0 websockets
+2026-12-16 14:22:14,011 36 INFO odoo_peak odoo.sql_db: ConnectionPool(read/write;used=0/count=0/max=64): Closed 1 
+connections 
+=== [2] POC-01 & POC-02 odoo shell verification ===
+docker : 2026-12-16 14:22:14,657 44 INFO ? odoo: Odoo version 20.0-20261203
+ 
+2026-12-16 14:22:14,657 44 INFO ? odoo: Using configuration file at /etc/odoo/odoo.conf
+2026-12-16 14:22:14,657 44 INFO ? odoo: addons paths: _NamespacePath(['/usr/lib/python3/dist-packages/odoo/addons', 
+'/var/lib/odoo/addons/20.0', '/mnt/extra-addons', '/usr/lib/python3/dist-packages/addons'])
+2026-12-16 14:22:14,657 44 INFO ? odoo: database: odoo@db:5432
+2026-12-16 14:22:14,894 44 INFO ? odoo.service.server.ThreadedServer: Initiating shutdown
+2026-12-16 14:22:14,894 44 INFO ? odoo.service.server.ThreadedServer: Hit CTRL-C again or send a second signal to 
+force the shutdown.
+2026-12-16 14:22:14,915 44 INFO odoo_peak odoo.modules.loading: loading 1 modules...
+2026-12-16 14:22:14,918 44 INFO odoo_peak odoo.modules.loading: 1 modules loaded in 0.00s, 0 queries (+0 extra)
+2026-12-16 14:22:14,937 44 INFO odoo_peak odoo.modules.loading: loading 88 modules...
+2026-12-16 14:22:15,026 44 WARNING odoo_peak odoo.addons.mail.controllers.attachment: markdown2 is not installed, 
+markdown will not be rendered
+2026-12-16 14:22:15,233 44 INFO odoo_peak odoo.modules.loading: 88 modules loaded in 0.30s, 0 queries (+0 extra)
+2026-12-16 14:22:15,376 44 INFO odoo_peak odoo.modules.loading: Modules loaded.
+2026-12-16 14:22:15,412 44 INFO odoo_peak odoo.registry: Registry loaded in 0.515s
+MOD account: installed
+MOD crm: installed
+MOD fleet: installed
+MOD hr: installed
+MOD hr_expense: installed
+MOD hr_fleet: installed
+MOD hr_holidays: installed
+MOD mail: installed
+MOD maintenance: installed
+MOD peak_fleet_ai: installed
+MOD sale_management: installed
+fleet.vehicle.driver_employee_id: True hr.employee
+maintenance.request vehicle/equip fields: ['equipment_id', 'equipment_req_properties']
+maintenance.request equipment_id.required: False
+POC-02 Created: 3 state= draft
+POC-02 Submitted: state= approved approval_state= approved
+POC-02 Approved: state= approved approval_state= approved
+POC-02 Rolled back cleanly

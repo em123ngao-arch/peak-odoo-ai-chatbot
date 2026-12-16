@@ -3,7 +3,7 @@
 - **Tác giả (Author):** Đỗ Ngọc Phát (`@dongocphat007-ctrl` — Business & Product)
 - **Người đóng góp (Contributors):** Nguyễn Duy Bảo (`@em123ngao-arch`)
 - **Reviewer nội bộ:** Lâm Chí Vĩ (`@lamchivi`)
-- **Ngày cập nhật:** `14/12/2026` *(bổ sung `BR-07..BR-13` & liên kết [Kịch bản Minh họa End-to-End](luong-hoat-dong-chinh.md))*
+- **Ngày cập nhật:** `16/12/2026` *(bổ sung `BR-14` kiểm soát `Quota` & `timestamp` chống đặt trùng từ bước Sales theo góp ý D5)*
 - **Trạng thái tài liệu:** `Ready for mentor review`
 - **Tham chiếu liên quan:** [Project Brief](topic-discovery.md) · [Kịch bản Minh họa End-to-End](luong-hoat-dong-chinh.md) · [SRS & MVP Scope](srs.md) · [Kiến trúc Giải pháp](../architecture/solution-architecture.md)
 
@@ -42,7 +42,7 @@ Khảo sát thực tế hoạt động của các nhà xe dịch vụ / đội x
 
 ### B. Quy trình Khép kín 7 Bước Đề xuất (To-Be: `Order-to-Settlement`)
 1. **Bước 1 — Tiếp nhận & Báo giá 24/7 *(AI Chatbot)*:** Khách nhắn yêu cầu → AI lưu vào phiên chat riêng (không tạo Lead rác) → gọi Tool kiểm tra xe trống thật (ưu tiên gợi ý **xe tiện chuyến chiều về**) và tra bảng giá gói `fleet.route.pricing` (có hệ số lễ/đêm) → đủ thông tin xác nhận mới tạo `crm.lead` + Báo giá nháp `sale.order` (ghi cọc 30%).
-2. **Bước 2 — Chốt cọc & Mở chuyến *(Sales + Odoo)*:** Sales kiểm tra báo giá nháp, gọi khách 30s chốt điểm đón & thu cọc → bấm Xác nhận → Odoo gửi **Gmail xác nhận** (kèm PDF lệnh/xác nhận ở mức MVP/Nâng cao) và tự tạo Chuyến xe `fleet.trip`. *(Nếu khách hủy: Odoo áp quy tắc hoàn/phạt cọc theo mốc giờ và tự nhả xe).*
+2. **Bước 2 — Chốt cọc, Giữ `Quota` & Mở chuyến *(Sales + Odoo)*:** Sales kiểm tra báo giá nháp, gọi khách 30s chốt điểm đón & thu cọc → bấm Xác nhận → Odoo thực thi trong **transaction khóa nguyên tử cấp hạng xe (`BR-14`)** kiểm tra **`Quota` xe cùng cỡ trống**, tạo `fleet.trip` (sinh `trip.id`) và lưu **`(confirmed_deposit_at, trip.id)`**, đồng thời gửi **Gmail xác nhận** kèm PDF. *(Nếu hết xe cùng cỡ: chặn nhận đơn thường, chỉ cho chọn nâng cỡ hoặc chuyển đối tác ngoài. Nếu khách hủy: Odoo áp quy tắc hoàn/phạt cọc và giải phóng suất xe ngay trong transaction).*
 3. **Bước 3 — Điều phối & Bắn cuốc *(AI + Điều phối viên + Ràng buộc ORM)*:** Điều phối viên dùng Tool AI gợi ý Xe + Tài xế hợp lệ; Odoo khóa cứng chống trùng lịch (đệm quay đầu, qua đêm, nghỉ phép, hết bằng lái, bảo dưỡng, khóa dòng song song). Ghi nhận người "bắn cuốc" nếu có (hoặc chuyển đối tác ngoài nếu hết xe). *(Nếu xe hỏng đột xuất: AI chạy Tool `reassign_trip` tìm xe cùng loại/lớn hơn + tài xế thay thế và mở phiếu bảo dưỡng khóa xe hỏng).*
 4. **Bước 4 — Giao xe & Khởi hành *(Driver Chatbot + Checklist + Vision)*:** Tài xế mở khung **Driver Chat** trên điện thoại, hỏi nhanh thông tin điểm đón/tiền thu hộ của chuyến (`get_driver_trips`), nhắn kiểm tra xe & chụp ảnh Odometer đầu chuyến → AI đọc số km và điền sẵn Checklist → Tài xế bấm xác nhận 1 chạm (có nhập tay dự phòng) → chuyển trạng thái `Đang chạy`.
 5. **Bước 5 — Chi phí dọc đường & Báo sự cố qua Chat *(Driver Chat + Vision)*:** Đổ xăng/BOT xong, tài xế chụp ảnh hóa đơn gửi thẳng vào chat → Gemini Vision bóc tách số lít, số tiền, ngày → Tài xế xác nhận 1 chạm tạo `hr.expense`. Nếu gặp **hỏng xe / kẹt xe giữa đường**, tài xế nhắn ngay 1 câu vào chat (`report_trip_incident`) → AI tự báo Điều phối kèm gợi ý đổi xe (`reassign_trip`) và soạn sẵn tin nhắn báo khách cho Sales duyệt.
@@ -68,6 +68,11 @@ Khảo sát thực tế hoạt động của các nhà xe dịch vụ / đội x
 - **BR-11 (Phát hiện Bất thường Nhiên liệu — Nâng cao):** Chỉ tính mức tiêu thụ thực tế giữa **2 lần đổ đầy bình liên tiếp** (`is_full_tank = True`) theo công thức `Lít * 100 / (km2 - km1)`; nếu vượt định mức xe quá ngưỡng (VD `> 20%`), gắn cờ cảnh báo trên `hr.expense` trước khi duyệt chi.
 - **BR-12 (Km tích lũy & Nhắc hạn Định kỳ):** Mỗi khi kết thúc chuyến, cộng dồn km chạy vào hồ sơ xe `fleet.vehicle` để theo dõi mốc bảo dưỡng; ở giai đoạn Nâng cao, `ir.cron` hằng ngày quét và nhắc trước 15 ngày các mốc hết hạn đăng kiểm, bảo hiểm, bằng lái và bảo dưỡng.
 - **BR-13 (Hạch toán Chi phí Sửa chữa Xe hỏng):** Khi xe gặp sự cố giữa đường phải đổi xe thay thế (`reassign_trip`), chi phí cứu hộ/sửa chữa hạch toán trực tiếp vào `maintenance.request` của **xe bị hỏng**, không tính đè vào chi phí vận hành của xe thay thế.
+- **BR-14 (Chống Overbooking & Vòng đời Quota khi 2 Khách đặt trùng khung giờ):**
+  1. **Báo giá nháp (`Draft`) chưa giữ suất:** Chỉ tạo khi khách chat, không khóa xe để tránh Lead ảo chiếm chỗ.
+  2. **Nhóm hạng xe & Quy tắc nâng hạng (`Seat Pool`):** Toàn bộ đội xe phân rõ theo hạng ghế chuẩn (`4`, `7`, `16`, `29`, `45` chỗ). Đơn đặt xe `7 chỗ` chỉ chiếm 1 suất của pool `7 chỗ` (không đếm gộp xe `16 chỗ` vào pool `7 chỗ` để tránh đếm trùng 1 xe cho nhiều hạng). Nếu hết xe `7 chỗ` và khách/điều phối chuyển sang nâng hạng `16 chỗ`, suất được trừ vào pool `16 chỗ` tại thời điểm chuyển hạng trong cùng transaction khóa.
+  3. **Xác nhận cọc thủ công & Khóa nguyên tử (`Atomic Lock`):** Ở phạm vi 0đ không có cổng thanh toán tự động, cọc được xác nhận khi Sales nhận chuyển khoản/tiền mặt và bấm `Xác nhận cọc` trên `sale.order`. Tại thao tác này, server **khóa cấp tài nguyên theo hạng xe** (VD: lock bản ghi cấu hình hạng xe `fleet.seat.category` hoặc `pg_advisory_xact_lock` trong transaction PostgreSQL — khóa riêng từng `sale.order` là chưa đủ khi 2 đơn khác nhau cùng tranh 1 suất cuối), tính lại `Quota = Tổng xe cùng hạng hoạt động (không có maintenance.request mở) - Số chuyến đang chiếm suất trùng [start_dt, end_dt + 60p]`.
+  4. **Thứ tự ưu tiên & Nhả suất:** Nếu còn suất (`>= 1`) ngay bên trong transaction đang khóa hạng xe, hệ thống tạo ngay bản ghi `fleet.trip` (sinh `trip.id` tuần tự từ PostgreSQL) rồi gán đồng thời **`confirmed_deposit_at` (server timestamp)** và **`trip.id`** — dùng cặp **`(confirmed_deposit_at, trip.id)`** để xếp thứ tự tuyệt đối cho Điều phối ngay cả khi 2 giao dịch sát giây *(lưu ý: cơ chế khóa pool ở bước 3 mới là chốt chặn chống tranh suất; cặp timestamp/ID chỉ dùng sắp thứ tự)*. Nếu hết suất (`0`), transaction từ chối xác nhận thường; Sales chỉ có thể tư vấn khách nâng cỡ xe còn suất hoặc đánh dấu nhận dạng `Chuyển đối tác ngoài`. Suất chỉ được giải phóng ngay khi chuyến chuyển trạng thái `Cancelled`, chuyển sang `Chuyển đối tác ngoài`, hoặc đổi giờ/hạng xe (tính lại quota mới trong cùng transaction khóa). *(Lưu ý hiện trạng: đây là thiết kế mục tiêu trong tài liệu, sẽ hiện thực hóa bằng code tại `PEAK-17` & `PEAK-12`).*
 
 ---
 
@@ -94,7 +99,7 @@ sequenceDiagram
         AI-->>ODOO: Gọi create_booking_draft
         ODOO->>STAFF: Tạo crm.lead + Báo giá nháp sale.order (cọc 30%)
         STAFF->>U: Gọi 30s xác nhận điểm đón & cọc
-        STAFF->>ODOO: Bấm Xác nhận cọc -> Gửi Gmail + Mở fleet.trip
+        STAFF->>ODOO: Bấm Xác nhận cọc -> Khóa check Quota & ghi timestamp (BR-14) -> Gửi Gmail + Mở fleet.trip
     end
     end
 

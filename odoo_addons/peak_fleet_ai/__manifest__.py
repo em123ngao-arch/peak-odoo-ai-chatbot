@@ -1,0 +1,29 @@
+# -*- coding: utf-8 -*-
+{
+    "name": "PEAK Fleet & Transport AI",
+    "version": "20.0.1.0.0",
+    "category": "Services/Fleet",
+    "summary": "Quan ly Dieu hanh Nha xe Dich vu & Doi xe Tich hop AI Agent",
+    "description": (
+        "Custom Odoo Community module for contract passenger transport "
+        "dispatching, trip anti-overlap locking, driver chat/vision expense "
+        "capture, cash reconciliation, and trip P&L settlement."
+    ),
+    "author": "Nhom PEAK",
+    "license": "LGPL-3",
+    "depends": [
+        "fleet",
+        "hr_fleet",
+        "maintenance",
+        "hr",
+        "hr_holidays",
+        "hr_expense",
+        "crm",
+        "sale_management",
+        "account",
+        "mail",
+    ],
+    "data": [],
+    "installable": True,
+    "application": True,
+}

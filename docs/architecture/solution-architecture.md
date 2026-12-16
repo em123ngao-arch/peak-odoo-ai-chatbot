@@ -3,8 +3,8 @@
 - **Tác giả (Author):** Nguyễn Duy Bảo (`@em123ngao-arch` — Architecture)
 - **Người đóng góp (Contributors):** Lâm Chí Vĩ (`@lamchivi`), Đỗ Ngọc Phát (`@dongocphat007-ctrl`)
 - **Reviewer nội bộ:** Nguyễn Duy Quân (`@nguyenduyquan0609-cyber`)
-- **Ngày cập nhật:** `14/12/2026` *(cập nhật Odoo 20.0 + mở rộng từ 8 lên 11 AI Tools phục vụ Driver Chatbot)*
-- **Trạng thái tài liệu:** `Ready for mentor review`
+- **Ngày cập nhật:** `16/12/2026` *(cập nhật `gemini-3.5-flash-lite` kèm `thought_signature`, kiểm soát `Quota` chốt cọc `BR-14` & phát hiện `POC-01` về `maintenance_ext.py`)*
+- **Trạng thái tài liệu:** `Updated for D6 Review`
 - **Tham chiếu liên quan:** [SRS & MVP Scope](../requirements/srs.md) · [Nghiên cứu Kỹ thuật & POC](technical-research-and-poc.md) · [Chiến lược Kiểm thử](../testing/test-strategy.md)
 
 ---
@@ -31,7 +31,7 @@ flowchart LR
     end
 
     subgraph EXT["Dịch vụ Ngoài (Untrusted / External)"]
-        GEMINI["Google Gemini API (gemini-2.5-flash REST + Vision)"]
+        GEMINI["Google Gemini API (gemini-3.5-flash-lite REST + Vision)"]
         SMTP["Gmail SMTP Server"]
     end
 
@@ -52,11 +52,11 @@ flowchart LR
    - Khung Chat Widget MVP ngay trong Odoo cho Khách (đặt xe) và Tài xế (gửi ảnh công-tơ-mét, hóa đơn xăng có form nhập tay dự phòng).
    - Giao diện Odoo chuẩn (`Calendar`, `Kanban`, `Form`, `List`, `Pivot`, `Graph`) cho Điều phối viên, Sales và Quản lý.
 2. **Controllers & AI Service (`controllers/`, `services/`):**
-   - Quản lý vòng đời `fleet.ai.session` / `fleet.ai.message`.
+   - Quản lý vòng đời `fleet.ai.session` / `fleet.ai.message` *(lưu cấu trúc `model_parts_json` nguyên bản để giữ `thought_signature` cho multi-turn/parallel Function Calling theo thiết kế, luôn coi lịch sử là untrusted khi replay)*.
    - Đóng gói prompt, lọc bỏ PII nhạy cảm không cần thiết, gọi Gemini REST API (`requests` + `timeout`), validate schema JSON/Tool arguments và xử lý fallback khi lỗi.
 3. **Tool Dispatcher & Business Logic (`models/`):**
    - Thực thi các hàm đọc/ghi dưới quyền user hiện tại (`env.user` / `with_user`, riêng kênh khách ngoài công khai đi qua dịch vụ kiểm soát chặt chỉ đọc bảng giá và lịch trống ẩn danh, chỉ tạo `crm.lead` & `sale.order` nháp).
-   - Chạy toàn bộ logic deterministic: tính giá gói + hệ số lễ/đêm, tính hoàn/phạt cọc, kiểm tra giao thoa lịch + đệm quay đầu, khóa `FOR UPDATE NOWAIT`, tính vượt km và tính hoa hồng bắn cuốc.
+   - Chạy toàn bộ logic deterministic: tính giá gói + hệ số lễ/đêm, thực thi **lock cấp hạng xe nguyên tử (`BR-14`) kiểm tra `Quota` xe cùng hạng chuẩn (`4/7/16/29/45`) + ghi `(confirmed_deposit_at, trip.id)`** khi Sales xác nhận cọc thủ công, tính hoàn/phạt cọc và trả suất ngay khi hủy/chuyển đối tác, kiểm tra giao thoa lịch + đệm quay đầu, khóa `FOR UPDATE NOWAIT`, tính vượt km và tính hoa hồng bắn cuốc. *(Lưu ý: toàn bộ thư mục `models/`, `services/`, `controllers/` dưới đây là kiến trúc mục tiêu sẽ code từ Sprint 1–3; hiện tại trong `odoo_addons/peak_fleet_ai/` mới có khung `__init__.py` & `__manifest__.py`).*
 
 ---
 
@@ -80,11 +80,11 @@ odoo_addons/peak_fleet_ai/
 │   ├── fleet_vehicle_ext.py      # Kế thừa fleet.vehicle (số chỗ, định mức xăng, cờ khóa bảo trì)
 │   ├── hr_employee_ext.py        # Kế thừa hr.employee (hạng bằng lái, hạn bằng lái)
 │   ├── hr_expense_ext.py         # Kế thừa hr.expense (gắn trip_id, is_full_tank, cờ bất thường)
-│   ├── maintenance_ext.py        # Kế thừa maintenance.request (tự khóa/mở khóa xe)
-│   ├── sale_crm_ext.py           # Kế thừa crm.lead & sale.order (cọc, sinh trip, gửi Gmail)
-│   └── fleet_ai_session.py       # Lưu phiên chat, tin nhắn & log gọi tool
+│   ├── maintenance_ext.py        # Kế thừa maintenance.request (thêm vehicle_id, bỏ bắt buộc equipment_id khi gắn xe, khóa/mở khóa xe)
+│   ├── sale_crm_ext.py           # Kế thừa crm.lead & sale.order (xác nhận cọc thủ công, atomic Quota lock theo hạng xe, sinh trip, Gmail)
+│   └── fleet_ai_session.py       # Lưu phiên chat, tin nhắn (model_parts_json giữ thought_signature) & log gọi tool
 ├── services/
-│   ├── gemini_client.py          # REST client gọi Gemini + retry/timeout + mask key
+│   ├── gemini_client.py          # REST client gọi Gemini 3.5 Flash-Lite (giữ thought_signature) + retry/timeout + mask key
 │   └── ai_orchestrator.py        # Khai báo 11 Tools (Khách, Điều phối & Driver Chat), validate JSON & xác nhận
 ├── controllers/
 │   └── chat_controller.py        # HTTP/JSON routes cho Chat Widget & upload ảnh Vision
