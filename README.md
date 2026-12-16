@@ -2,7 +2,7 @@
 
 Repository làm việc chung của nhóm **PEAK** cho đồ án môn **Chuyên đề Python (Kiến Vua / ANTKING × ITC)**: xây dựng **Odoo Community Custom Module (`peak_fleet_ai`)** tích hợp **AI Agent (Google Gemini API)** phục vụ **Quản lý Điều hành Nhà xe Dịch vụ & Đội xe (4–45 chỗ)**.
 
-> **Trạng thái hiện tại (Cập nhật `14/12/2026` — Ready for Mentor Review):** Đã chốt **`PEAK Fleet & Transport AI`** trên **Odoo `20.0` Community + Google Gemini (`gemini-2.5-flash`)** theo góp ý D4 của Mentor (bổ sung **Chatbot tương tác cho Tài xế** & **Copilot nội bộ**). Toàn bộ tài liệu Must Have đã được nhóm rà chéo theo 5 tiêu chí và chuyển sang trạng thái **`Ready for mentor review`** trước khi nhập Jira từ Thứ Hai `14/12` và bắt đầu code ở Buổi 5 (`Thứ Ba 15/12/2026`).
+> **Trạng thái hiện tại (Cập nhật `16/12/2026` — Chuẩn bị D6):** Đang triển khai **`PEAK Fleet & Transport AI`** trên **Odoo `20.0` Community (ứng viên mục tiêu) + Google Gemini (`gemini-3.5-flash-lite`)**. Nhóm đã dựng `docker-compose.yml` + skeleton `peak_fleet_ai/` và hoàn tất kiểm chứng phần khung cài đặt & `hr.expense` (`POC-01`, `POC-02` — xem [poc-01-02-evidence.md](docs/architecture/poc-01-02-evidence.md)); phần nghiệp vụ (`BR-14` chống đặt trùng, `Scope List`, `POC-03..05`) đang hoàn thiện tài liệu cho D6 (`17/12/2026`) và code tới cuối Sprint 1 (`22/12/2026`).
 
 ---
 
@@ -23,10 +23,10 @@ Chi tiết phân công trách nhiệm và thỏa thuận làm việc xem tại [
 
 | Thành phần | Lựa chọn của nhóm PEAK | Ghi chú |
 | :--- | :--- | :--- |
-| **ERP Platform** | **Odoo `20.0` Community** *(miễn phí 100%)* | **Đã chốt với Mentor tại D4 (10/12/2026):** dùng bản **`20.0` Community**, không dùng `19.0` và tuyệt đối không dùng module Enterprise. |
+| **ERP Platform** | **Odoo `20.0` Community** *(miễn phí 100%)* | Mentor cho phép tự chọn `20.0` hoặc `19.0` qua POC; đã test pass **`POC-01`, `POC-02`** trên `odoo:20` (`20.0-20261203`), không dùng Enterprise. |
 | **Odoo Community Apps kế thừa** | `fleet`, `hr_fleet`, `maintenance`, `hr`, `hr_holidays`, `hr_expense`, `crm`, `sale_management`, `account`, `mail` | Tránh hoàn toàn Enterprise (`Rental`, `Gantt`, `Planning`, `Helpdesk`, `Payroll`, `Sign`). |
-| **Backend & Database** | Python (`3.12 / 3.13`), PostgreSQL | Giao tiếp dữ liệu qua Odoo ORM; chỉ thêm row lock `FOR UPDATE NOWAIT` tại điểm xác nhận gán chuyến. |
-| **AI Provider** | **Google Gemini API** (`gemini-2.5-flash` Free Tier) | Kết nối qua REST API (`requests` có sẵn) hỗ trợ Function Calling, Structured JSON Output và Vision. |
+| **Backend & Database** | Python (`3.12 / 3.13`), PostgreSQL | Giao tiếp dữ liệu qua Odoo ORM; thêm row lock ở bước chốt cọc giữ `Quota` và xác nhận gán chuyến `fleet.trip`. |
+| **AI Provider** | **Google Gemini API** (`gemini-3.5-flash-lite` Free Tier) | Kết nối qua REST API (`requests` có sẵn) hỗ trợ Function Calling (`thought_signature`), Structured JSON Output và Vision. |
 | **Email Notification** | Gmail SMTP qua Odoo Mail | Gửi xác nhận đặt xe, lệnh điều xe và cảnh báo hoàn toàn miễn phí. |
 | **Containerization** | Docker & Docker Compose | Hỗ trợ chạy đồng bộ 4 máy cá nhân. |
 
@@ -46,27 +46,30 @@ Chi tiết phân công trách nhiệm và thỏa thuận làm việc xem tại [
 │   ├── project-timeline.md                         # Kế hoạch 19 buổi & Development Backlog (Buổi 5–19)
 │   ├── requirements/
 │   │   ├── topic-discovery.md                      # Project Brief & bảng khảo sát so sánh chốt đề tài Nhà xe
-│   │   ├── business-analysis.md                    # Phân tích nghiệp vụ As-Is/To-Be, quy tắc BR-01..13 & Swimlane
+│   │   ├── business-analysis.md                    # Phân tích nghiệp vụ As-Is/To-Be, quy tắc BR-01..14 & Swimlane
 │   │   ├── luong-hoat-dong-chinh.md                # Kịch bản minh họa 7 bước End-to-End bằng số liệu ví dụ cụ thể
-│   │   ├── srs.md                                  # Đặc tả Yêu cầu (Actors, Use Cases, FR/NFR, MVP Matrix, AC)
+│   │   ├── srs.md                                  # Đặc tả Yêu cầu (Actors, FR/NFR, Scope List 5 cột, MVP Matrix, AC)
 │   │   └── d3-mentor-review.md                     # Ghi nhận lịch sử Review D3 trước khi chuyển hướng sang Nhà xe
 │   ├── architecture/
 │   │   ├── technical-research-and-poc.md           # Nghiên cứu Odoo Models, AI Capabilities & Kế hoạch POC
+│   │   ├── poc-01-02-evidence.md                   # Bằng chứng lệnh & log chạy thật POC-01, POC-02 trên Odoo 20.0
 │   │   └── solution-architecture.md                # Kiến trúc hệ thống, AI Integration Sequence & 11 Tool Specs
 │   ├── testing/
 │   │   └── test-strategy.md                        # Chiến lược kiểm thử MVP, Access Rules & AI Fallback
 │   └── deployment/                                 # Hướng dẫn cài đặt/triển khai (bổ sung khi code ở Phase Delivery)
 ├── report/
 │   ├── PEAK_Fleet_Transport_AI_Bao_Cao_PreDev.docx # Bản Word báo cáo tổng hợp Pre-Development
-│   └── PEAK_Fleet_Transport_AI_SRS.docx            # Bản Word đặc tả SRS & Ma trận MVP
-└── odoo_addons/                                    # Chứa custom module `peak_fleet_ai` (khởi tạo từ Buổi 5)
+│   ├── PEAK_Fleet_Transport_AI_SRS.docx            # Bản Word đặc tả SRS & Scope List
+│   └── PEAK_Fleet_Transport_AI_Thuyet_Trinh.pptx   # Bộ Slide thuyết trình dự án
+├── docker-compose.yml                              # Stack Docker Odoo 20.0 + PostgreSQL 16 phục vụ POC & Dev
+└── odoo_addons/                                    # Chứa custom module `peak_fleet_ai` (đã có skeleton cài POC-01)
 ```
 
 ---
 
 ## 4. Hướng dẫn Chuẩn bị Môi trường Phát triển (Development Setup)
 
-> **Lưu ý hiện trạng:** Bộ tài liệu Pre-Development đã sẵn sàng ở trạng thái **`Ready for mentor review`**. Bộ file `docker-compose.yml` và skeleton `odoo_addons/peak_fleet_ai/` sẽ được tạo ở **Buổi 5 (`15/12/2026` — POC & Module Foundation)** ngay sau khi Mentor duyệt Readiness Gate.
+> **Lưu ý hiện trạng (`16/12/2026`):** Bộ `docker-compose.yml` và skeleton `odoo_addons/peak_fleet_ai/` (`__init__.py`, `__manifest__.py`) đã dựng và kiểm chứng **`POC-01` & `POC-02`** ([poc-01-02-evidence.md](docs/architecture/poc-01-02-evidence.md)). **Hiện tại chưa có code nghiệp vụ (`BR-14`, `fleet.trip`, `maintenance_ext`, `gemini_client.py`) trong repo** — các phần này mới là thiết kế trong `docs/` và sẽ triển khai từ `PEAK-11..14` tới cuối Sprint 1 (`22/12/2026`).
 
 ### Yêu cầu tiên quyết (Prerequisites)
 - **Git**
@@ -98,14 +101,14 @@ docker compose version
    copy .env.example .env
    ```
    Mở `.env` và điền các giá trị cục bộ:
-   - `ODOO_VERSION`: `20.0` *(đã chốt theo Mentor tại D4)*
+   - `ODOO_VERSION` / `ODOO_DOCKER_TAG`: `20.0` / `20` *(đã kiểm chứng `POC-01`, `POC-02` trên `odoo:20`)*
    - `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`: thông tin DB PostgreSQL local
-   - `AI_API_KEY`: Gemini API key lấy từ Google AI Studio
+   - `AI_MODEL`: `gemini-3.5-flash-lite` · `AI_API_KEY`: Gemini API key lấy từ Google AI Studio
    - `GMAIL_SMTP_USER`, `GMAIL_SMTP_APP_PASSWORD`: tài khoản Gmail test gửi thông báo *(tùy chọn khi test luồng email)*
-4. **Quy trình chạy Docker & cài module (áp dụng ngay từ Buổi 5 khi có `docker-compose.yml` và `odoo_addons/peak_fleet_ai`):**
+4. **Quy trình chạy Docker & cài module (đã dựng trong `docker-compose.yml` với service `odoo`):**
    - Khởi động container Odoo + PostgreSQL: `docker compose up -d`
-   - Cài đặt sạch module trên DB test *(chạy trong container Odoo)*: `docker compose exec <odoo-service> odoo -d <db> -i peak_fleet_ai --stop-after-init`
-   - Nâng cấp sau khi sửa code *(chạy trong container Odoo)*: `docker compose exec <odoo-service> odoo -d <db> -u peak_fleet_ai --stop-after-init`
+   - Cài đặt sạch module trên DB test *(chạy trong container Odoo)*: `docker compose exec -T odoo odoo -d odoo_peak -i peak_fleet_ai --stop-after-init`
+   - Nâng cấp sau khi sửa code *(chạy trong container Odoo)*: `docker compose exec -T odoo odoo -d odoo_peak -u peak_fleet_ai --stop-after-init`
    - Truy cập giao diện Odoo tại `http://localhost:8069` (hoặc cổng `ODOO_PORT` trong `.env`).
 
 ---
@@ -127,16 +130,16 @@ Mỗi tài liệu Must Have đều phải được nhóm tự kiểm tra theo **
 
 | Tài liệu | Tác giả (Author) | Đóng góp (Contributors) | Reviewer nội bộ | Cập nhật | Trạng thái hiện tại |
 | :--- | :--- | :--- | :--- | :---: | :--- |
-| [AGENTS.md](AGENTS.md) | Nguyễn Duy Bảo | Đỗ Ngọc Phát, Lâm Chí Vĩ | Lâm Chí Vĩ | 14/12/2026 | `Ready for mentor review` |
-| [topic-discovery.md](docs/requirements/topic-discovery.md) | Đỗ Ngọc Phát | Nguyễn Duy Bảo | Nguyễn Duy Quân | 14/12/2026 | `Ready for mentor review` |
-| [business-analysis.md](docs/requirements/business-analysis.md) | Đỗ Ngọc Phát | Nguyễn Duy Bảo | Lâm Chí Vĩ | 14/12/2026 | `Ready for mentor review` |
-| [luong-hoat-dong-chinh.md](docs/requirements/luong-hoat-dong-chinh.md) | Đỗ Ngọc Phát | Nguyễn Duy Bảo | Nguyễn Duy Bảo, Nguyễn Duy Quân | 14/12/2026 | `Ready for mentor review` |
-| [srs.md](docs/requirements/srs.md) | Đỗ Ngọc Phát, Nguyễn Duy Quân | Nguyễn Duy Bảo | Lâm Chí Vĩ | 14/12/2026 | `Ready for mentor review` |
-| [technical-research-and-poc.md](docs/architecture/technical-research-and-poc.md) | Nguyễn Duy Bảo, Lâm Chí Vĩ | Nguyễn Duy Quân | Đỗ Ngọc Phát | 14/12/2026 | `Ready for mentor review` *(thực thi POC ở S5)* |
-| [solution-architecture.md](docs/architecture/solution-architecture.md) | Nguyễn Duy Bảo | Lâm Chí Vĩ, Đỗ Ngọc Phát | Nguyễn Duy Quân | 14/12/2026 | `Ready for mentor review` |
-| [team-and-roles.md](docs/team-and-roles.md) | Nguyễn Duy Bảo | Cả nhóm PEAK | Đỗ Ngọc Phát | 14/12/2026 | `Ready for mentor review` |
-| [project-timeline.md](docs/project-timeline.md) | Nguyễn Duy Bảo | Cả nhóm PEAK | Đỗ Ngọc Phát, Lâm Chí Vĩ | 14/12/2026 | `Ready for mentor review` *(nhập Jira từ Thứ Hai 14/12)* |
-| [test-strategy.md](docs/testing/test-strategy.md) | Nguyễn Duy Quân | Nguyễn Duy Bảo | Đỗ Ngọc Phát | 14/12/2026 | `Ready for mentor review` |
+| [AGENTS.md](AGENTS.md) | Nguyễn Duy Bảo | Đỗ Ngọc Phát, Lâm Chí Vĩ | Lâm Chí Vĩ | 16/12/2026 | `Updated for D6 Review` |
+| [topic-discovery.md](docs/requirements/topic-discovery.md) | Đỗ Ngọc Phát | Nguyễn Duy Bảo | Nguyễn Duy Quân | 16/12/2026 | `Updated for D6 Review` |
+| [business-analysis.md](docs/requirements/business-analysis.md) | Đỗ Ngọc Phát | Nguyễn Duy Bảo | Lâm Chí Vĩ | 16/12/2026 | `Updated for D6 Review` |
+| [luong-hoat-dong-chinh.md](docs/requirements/luong-hoat-dong-chinh.md) | Đỗ Ngọc Phát | Nguyễn Duy Bảo | Nguyễn Duy Bảo, Nguyễn Duy Quân | 16/12/2026 | `Updated for D6 Review` |
+| [srs.md](docs/requirements/srs.md) | Đỗ Ngọc Phát, Nguyễn Duy Quân | Nguyễn Duy Bảo | Lâm Chí Vĩ | 16/12/2026 | `Updated for D6 Review` *(đã thêm Scope List)* |
+| [technical-research-and-poc.md](docs/architecture/technical-research-and-poc.md) | Nguyễn Duy Bảo, Lâm Chí Vĩ | Nguyễn Duy Quân | Đỗ Ngọc Phát | 16/12/2026 | `Updated for D6 Review` *(`POC-01, 02 PASS`)* |
+| [solution-architecture.md](docs/architecture/solution-architecture.md) | Nguyễn Duy Bảo | Lâm Chí Vĩ, Đỗ Ngọc Phát | Nguyễn Duy Quân | 16/12/2026 | `Updated for D6 Review` |
+| [team-and-roles.md](docs/team-and-roles.md) | Nguyễn Duy Bảo | Cả nhóm PEAK | Đỗ Ngọc Phát | 16/12/2026 | `Updated for D6 Review` *(cân bằng 4/4 dev)* |
+| [project-timeline.md](docs/project-timeline.md) | Nguyễn Duy Bảo | Cả nhóm PEAK | Đỗ Ngọc Phát, Lâm Chí Vĩ | 16/12/2026 | `Updated for D6 Review` *(`Team Capacity` & `Story Points`)* |
+| [test-strategy.md](docs/testing/test-strategy.md) | Nguyễn Duy Quân | Nguyễn Duy Bảo | Đỗ Ngọc Phát | 16/12/2026 | `Updated for D6 Review` *(`TC-01..TC-10` & `RBAC`)* |
 
 ---
 

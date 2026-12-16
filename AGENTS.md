@@ -12,16 +12,16 @@
 - **Business Domain:** Quản lý vận hành Nhà xe dịch vụ / Xe hợp đồng du lịch (4–45 chỗ): Tiếp nhận đặt xe (Chatbot 24/7), Báo giá gói & Đặt cọc, Điều phối chuyến chống trùng & Xử lý sự cố đổi xe, Quản lý "bắn cuốc" hoa hồng & Xe tiện chuyến chiều về, **Chatbot Tài xế** (hỏi lịch chạy, gửi ảnh Odometer/hóa đơn xăng bằng Vision, báo sự cố/kẹt xe giữa đường, chốt tiền thu hộ), Quyết toán lãi/lỗ chuyến & Cảnh báo bảo dưỡng/đăng kiểm.
 - **Product Type:** Installable Odoo Community Custom Module + Integrated AI Agent
 - **Odoo Edition:** Community (100% mã nguồn mở miễn phí, không dùng module Enterprise)
-- **Target Odoo Version:** `20.0` Community *(đã chốt chính thức với Mentor tại Buổi 4 ngày 10/12/2026 thay cho baseline tham khảo `19.0` ở Buổi 3; dùng tag `odoo:20.0`).*
+- **Target Odoo Version:** `20.0` Community *(Odoo `20.0-20261203`, Docker tag `odoo:20`). Mentor cho phép nhóm tự kiểm chứng khả thi giữa `20.0` và `19.0`; nhóm đã chạy pass `POC-01` & `POC-02` trên skeleton `peak_fleet_ai` ngày `16/12/2026` ([poc-01-02-evidence.md](docs/architecture/poc-01-02-evidence.md)), tiếp tục kiểm chứng `POC-04`, `hr_holidays`, `sale_management` & `maintenance` ở Sprint 1 trước khi chốt bản cuối (fallback `19.0` nếu phát sinh blocker).*
 - **Python Version:** `3.12 / 3.13` *(môi trường máy kiểm chứng hiện tại: Python `3.13.7`)*
 
 ## 2. Technology Stack & Cost Boundary (0đ)
 - **ERP Platform:** Odoo Community (Open Source)
 - **Backend Language:** Python (Odoo ORM, Controllers, Services)
 - **Database:** PostgreSQL
-- **AI Provider / API:** `Google Gemini API` (`gemini-2.5-flash` Free Tier via REST API `generateContent` — hỗ trợ Function Calling, Structured Output JSON và Vision `inline_data`).
+- **AI Provider / API:** `Google Gemini API` (`gemini-3.5-flash-lite` Free Tier via REST API `generateContent` — hỗ trợ Function Calling có `thought_signature`, Structured Output JSON và Vision `inline_data`).
 - **Email / Notifications:** Gmail SMTP tích hợp qua Odoo Mail (`ir.mail_server` miễn phí)
-- **Runtime / Deployment:** Docker / Docker Compose (Docker `29.7.2` đã cài trên máy Leader; image Odoo sẽ dựng & kiểm chứng tại Phase POC S4–S5)
+- **Runtime / Deployment:** Docker / Docker Compose (`docker-compose.yml` & khung `odoo_addons/peak_fleet_ai/` đã dựng và chạy kiểm chứng `POC-01`, `POC-02` trên Docker `29.7.2` ngày `16/12/2026`)
 - **Project Tracking:** Atlassian Jira (`https://peak-odoo-ai.atlassian.net/jira/software/projects/PEAK/boards/2`) · tham chiếu phụ GitHub Projects (`https://github.com/users/em123ngao-arch/projects/1`)
 - **Zero-Cost Boundary:** Không dùng API hay phần cứng tốn phí (cấm Google Maps API trả phí, SMS/Zalo ZNS trả phí, thiết bị GPS/Camera phần cứng, OpenAI/Claude trả phí nếu không có budget).
 
@@ -29,7 +29,7 @@
 - **Community-Only Apps (`depends`):** Chỉ kế thừa các module miễn phí trong Odoo Community: `fleet`, `hr_fleet`, `maintenance`, `hr`, `hr_holidays`, `hr_expense`, `crm`, `sale_management`, `account`, `mail`.
 - **Cấm Enterprise Modules:** Tuyệt đối không phụ thuộc vào `sale_renting` (Rental), `web_gantt` (Gantt), `planning`, `helpdesk`, `hr_payroll`, `hr_appraisal`, `documents`, `sign`, `knowledge`, `studio`. Dùng `calendar` / `kanban` / `pivot` / `graph` có sẵn trong Community.
 - **Tuyệt đối không sửa file core của Odoo.** Toàn bộ logic nằm trong `odoo_addons/peak_fleet_ai/`.
-- **ORM-First & Controlled Concurrency:** Dùng Odoo ORM cho mọi thao tác dữ liệu nghiệp vụ. Ngoại lệ duy nhất được ghi nhận trong ADR là row-level lock (`SELECT ... FOR UPDATE NOWAIT` trên `fleet.vehicle` / `hr.employee`) khi xác nhận chuyến `fleet.trip` để chống race condition khi 2 điều phối viên gán trùng xe cùng lúc.
+- **ORM-First & Controlled Concurrency:** Dùng Odoo ORM cho mọi thao tác dữ liệu nghiệp vụ. Ngoại lệ duy nhất được ghi nhận trong ADR là row-level lock (`SELECT ... FOR UPDATE` cấp hạng xe để kiểm tra `Quota` khi Sales xác nhận cọc theo `BR-14` và `FOR UPDATE NOWAIT` khi gán/xác nhận chuyến `fleet.trip`) để chống race condition. *(Hiện mới ở mức thiết kế tài liệu, cài đặt code ở Sprint 1–2).*
 - **Tách biệt tầng xử lý:**
   - Giao diện / Chat UI (`static/`, `views/`, `controllers/`) tách khỏi tầng nghiệp vụ Odoo (`models/`) và tầng AI Integration (`services/`).
   - LLM (Gemini) là **untrusted external service**: chỉ đề xuất câu trả lời hoặc tool call; toàn bộ validation tham số, kiểm tra quyền user (`with_user` / record rules) và tính toán tiền/giá/ràng buộc lịch phải do code Python phía Odoo thực hiện.
@@ -63,9 +63,9 @@
 - **Cấm tuyệt đối** báo test/cài đặt đạt khi chưa chạy kiểm chứng trên bản code mới nhất.
 
 ## 8. Setup, Commands & Verification
-- **Khởi tạo môi trường (mục tiêu triển khai Buổi 5):**
+- **Khởi tạo môi trường (đã dựng & test ở Buổi 5–6):**
   - Copy biến môi trường mẫu: `copy .env.example .env` (sau đó tự điền `AI_API_KEY`, `GMAIL_SMTP_*` cục bộ).
-  - Chạy stack Docker Odoo `20.0` + PostgreSQL `16` qua `docker compose up -d` *(file `docker-compose.yml` chuẩn hóa cho cả 4 máy khởi tạo ở đầu Buổi 5; máy Leader đã có sẵn image `odoo:20` & `postgres:16-alpine`).*
+  - Chạy stack Docker Odoo `20.0` (`odoo:20`) + PostgreSQL `16` qua `docker compose up -d` *(file `docker-compose.yml` đã dựng và kiểm chứng `POC-01`, `POC-02` thành công ngày `16/12/2026`).*
 - **Kiểm chứng module Odoo (khi đã dựng khung `peak_fleet_ai`):**
   - Cài sạch: `odoo -d <db> -i peak_fleet_ai --stop-after-init`
   - Nâng cấp sạch: `odoo -d <db> -u peak_fleet_ai --stop-after-init`
