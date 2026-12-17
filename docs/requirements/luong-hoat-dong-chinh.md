@@ -4,7 +4,7 @@
 - **Người đóng góp (Contributors):** Nguyễn Duy Bảo (`@em123ngao-arch`)
 - **Reviewer nội bộ:** Nguyễn Duy Bảo (`@em123ngao-arch`), Nguyễn Duy Quân (`@nguyenduyquan0609-cyber`)
 - **Ngày cập nhật:** `16/12/2026` *(cập nhật Bước 2 kiểm soát `Quota` & `timestamp` chống đặt trùng `BR-14`, đồng bộ Driver Check-in/Check-out)*
-- **Trạng thái tài liệu:** `Ready for mentor review`
+- **Trạng thái tài liệu:** `Updated for D6 Review`
 - **Tài liệu liên quan:** [Phân tích Nghiệp vụ](business-analysis.md) · [SRS & MVP Scope](srs.md) · [Project Brief](topic-discovery.md)
 
 > **Cách đọc tài liệu này:** Tài liệu này minh họa trực quan chuỗi quy trình `Order-to-Settlement` (đã đặc tả ở [business-analysis.md](business-analysis.md)) bằng **một ví dụ xuyên suốt** (*anh Minh thuê xe đi Vũng Tàu*), kèm sơ đồ nhỏ và bảng *"ai làm gì"*. Số tiền, số km là **số giả định để minh họa**. Mã `BR-xx`, `FR-xx` trỏ trực tiếp về [business-analysis.md](business-analysis.md) và [srs.md](srs.md).

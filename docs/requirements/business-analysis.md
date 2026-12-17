@@ -4,7 +4,7 @@
 - **Người đóng góp (Contributors):** Nguyễn Duy Bảo (`@em123ngao-arch`)
 - **Reviewer nội bộ:** Lâm Chí Vĩ (`@lamchivi`)
 - **Ngày cập nhật:** `16/12/2026` *(bổ sung `BR-14` kiểm soát `Quota` & `timestamp` chống đặt trùng từ bước Sales theo góp ý D5)*
-- **Trạng thái tài liệu:** `Ready for mentor review`
+- **Trạng thái tài liệu:** `Updated for D6 Review`
 - **Tham chiếu liên quan:** [Project Brief](topic-discovery.md) · [Kịch bản Minh họa End-to-End](luong-hoat-dong-chinh.md) · [SRS & MVP Scope](srs.md) · [Kiến trúc Giải pháp](../architecture/solution-architecture.md)
 
 ---
@@ -99,7 +99,7 @@ sequenceDiagram
         AI-->>ODOO: Gọi create_booking_draft
         ODOO->>STAFF: Tạo crm.lead + Báo giá nháp sale.order (cọc 30%)
         STAFF->>U: Gọi 30s xác nhận điểm đón & cọc
-        STAFF->>ODOO: Bấm Xác nhận cọc -> Khóa check Quota & ghi timestamp (BR-14) -> Gửi Gmail + Mở fleet.trip
+        STAFF->>ODOO: Bấm Xác nhận cọc -> Khóa nguyên tử Pool check Quota & ghi (timestamp, trip.id) (BR-14) -> Gửi Gmail + Mở fleet.trip
     end
     end
 

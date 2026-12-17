@@ -3,7 +3,7 @@
 - **Tác giả (Authors):** Đỗ Ngọc Phát (`@dongocphat007-ctrl` — Business & Product), Nguyễn Duy Quân (`@nguyenduyquan0609-cyber` — Quality & Verification)
 - **Người đóng góp (Contributors):** Nguyễn Duy Bảo (`@em123ngao-arch`)
 - **Reviewer nội bộ:** Lâm Chí Vĩ (`@lamchivi`)
-- **Ngày cập nhật:** `16/12/2026` *(cập nhật bảng `Scope List` chuẩn 5 cột theo yêu cầu D6, quy tắc chống đặt trùng `Quota`/`timestamp` ở `FR-04`, xác thực `Odoo 20.0` qua `POC-01/02` & `gemini-3.5-flash-lite`)*
+- **Ngày cập nhật:** `16/12/2026` *(cập nhật bảng `Scope List` chuẩn 6 cột theo yêu cầu D6, quy tắc chống đặt trùng `Quota`/`timestamp` ở `FR-04`, xác thực `Odoo 20.0` qua `POC-01/02` & `gemini-3.5-flash-lite`)*
 - **Trạng thái tài liệu:** `Updated for D6 Review`
 - **Tài liệu liên quan:** [Project Brief](topic-discovery.md) · [Phân tích Nghiệp vụ & Swimlane](business-analysis.md) · [Kịch bản Minh họa End-to-End](luong-hoat-dong-chinh.md) · [Kiến trúc Giải pháp](../architecture/solution-architecture.md) · [Chiến lược Kiểm thử](../testing/test-strategy.md)
 
@@ -90,13 +90,14 @@
 | **4. Driver AI Chat & Vision** | Gemini Vision đọc Odometer/Hóa đơn xăng & Nhập tay | Trích xuất số km đầu/cuối, số lít, tiền từ ảnh → chặn `km_mới < km_cũ` → chờ xác nhận 1 chạm tạo `hr.expense`; ảnh mờ/timeout mở ô nhập tay dự phòng. | **In Scope** | **High** | **MVP** (`FR-08` · `PEAK-19, 20`) |
 | **5. Đối soát & Quyết toán** | Tính vượt km/giờ, Đối soát tiền mặt & Lãi/Lỗ chuyến | Tự tính phụ phí vượt km/giờ; đối soát tiền mặt tài xế thu hộ (trừ thẳng xăng/BOT có hóa đơn), duyệt `hr.expense`, chốt `account.move` & Lãi ròng chuyến. | **In Scope** | **High** | **MVP** (`FR-09` · `PEAK-21`) |
 | **6. Tự động hóa & Mở rộng (Chặng 2)** | `ir.cron` nhắc hạn đăng kiểm, bảo hiểm, bằng lái | Tác vụ chạy hằng ngày tự tạo `mail.activity` + Gmail nhắc trước 15 ngày các mốc hết hạn giấy tờ & bảo dưỡng. | **In Scope** | **Medium** | **Nâng cao (Chặng 2)** (`FR-10` phần Cron · `PEAK-22`) |
-| **6. Tự động hóa & Mở rộng (Chặng 2)** | Cảnh báo bất thường xăng (`is_full_tank`) & CSKH sau chuyến | So sánh định mức `Lít/100km` giữa 2 lần đổ đầy bình (gắn cờ nếu vượt `> 20%`); gửi mail cảm ơn + đánh giá & gắn AI phân tích cảm xúc. | **In Scope** | **Medium** | **Nâng cao (Chặng 2)** (`FR-11` · `PEAK-22`) |
+| **6. Tự động hóa & Mở rộng (Chặng 2)** | Cảnh báo bất thường xăng (`is_full_tank`) & CSKH sau chuyến | So sánh định mức `Lít/100km` giữa 2 lần đổ đầy bình (gắn cờ nếu vượt `> 20%`); gửi mail cảm ơn + đánh giá & gắn AI phân tích cảm xúc. | **In Scope** | **Medium** | **Nâng cao (Chặng 2)** (`FR-11` · `PEAK-22, 27`) |
 | **6. Tự động hóa & Mở rộng (Chặng 2)** | Dashboard Pivot/Graph KPI & AI Copilot Quản lý | Báo cáo Lãi/Lỗ, tỷ lệ chạy rỗng, TCO theo đầu xe; AI Copilot cho Quản lý hỏi nhanh số liệu ORM thật bằng tiếng Việt. | **In Scope** | **Medium** | **Nâng cao (Chặng 2)** (`FR-12` · `PEAK-23`) |
 | **6. Tự động hóa & Mở rộng (Chặng 2)** | Cổng Portal khách hàng / Telegram Bot / Báo cáo tuần | Kênh thông báo Telegram miễn phí cho tài xế, cổng Portal khách xem báo giá/chuyến và báo cáo tuần Gmail *(chỉ làm khi hoàn tất sạch MVP + Medium)*. | **In Scope** | **Low** | **Optional (Ngoài MVP)** |
 | **Ngoài phạm vi (`Out of Scope`)** | Bãi giữ xe, Vé sơ đồ ghế, Chành hàng & Soi vết trầy AI | Quản lý bãi đỗ xe quẹt thẻ, bán vé từng ghế kiểu xe khách tuyến cố định, gửi hàng hóa/bưu cục, Vision soi vết trầy xe ngoài trời *(tỷ lệ báo giả cao)*. | **Out of Scope** | **Low** *(Loại trừ)* | **Out of Scope** |
 | **Ngoài phạm vi (`Out of Scope`)** | Phần cứng, API trả phí & Module Odoo Enterprise | Lắp GPS/Camera phần cứng, Google Maps API trả phí, SMS/Zalo ZNS trả phí, cổng thanh toán ngân hàng thật, các app Enterprise (`Rental`, `Gantt`, `Planning`, `Payroll`). | **Out of Scope** | **Low** *(Loại trừ)* | **Out of Scope** |
 
-> **Phương án kiểm soát tải & cắt giảm an toàn (`De-scope Fallback` nếu `Team Capacity` hoặc POC bị trễ):** Các mục `Nâng cao (Chặng 2)` và `Optional` không nằm trong cam kết tối thiểu `MVP`. Nếu tiến độ Sprint 1–3 bị dồn, nhóm giữ trọn chuỗi 7 bước lõi ERP (`FR-01` → `FR-09`, khóa bảo dưỡng `FR-10 MVP`) cùng 1 luồng AI đặt xe + `Driver Chat` (cho phép fallback nhập tay cho Vision nếu cần), và dời toàn bộ Group 6 (`PEAK-22`, `PEAK-23`) ra khỏi bản demo cuối kỳ.
+> **Ánh xạ 1-1 `Scope List` ↔ Jira (`PEAK-1..PEAK-28`):** Toàn bộ tính năng `In Scope` mức `High` & `Medium` được chia vào `PEAK-11..23` và `PEAK-27` *(cùng các tác vụ nền tảng/QA/đóng gói/demo `PEAK-1, 24, 25, 26, 28`)*. Mục `Optional (Low)` giữ ngoài Sprint làm buffer chỉ triển khai khi dư Capacity.  
+> **Phương án kiểm soát tải & cắt giảm an toàn (`De-scope Fallback` nếu `Team Capacity` hoặc POC bị trễ):** Các mục `Nâng cao (Chặng 2)` và `Optional` không nằm trong cam kết tối thiểu `MVP`. Nếu tiến độ Sprint 1–3 bị dồn, nhóm giữ trọn chuỗi 7 bước lõi ERP (`FR-01` → `FR-09`, khóa bảo dưỡng `FR-10 MVP`) cùng 1 luồng AI đặt xe + `Driver Chat` (cho phép fallback nhập tay cho Vision nếu cần), và dời toàn bộ Group 6 (`PEAK-22, 27, 23`) ra khỏi bản demo cuối kỳ.
 
 ---
 

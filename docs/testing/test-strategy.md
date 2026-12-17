@@ -3,8 +3,8 @@
 - **Tác giả (Author):** Nguyễn Duy Quân (`@nguyenduyquan0609-cyber` — Quality & Verification)
 - **Người đóng góp (Contributors):** Nguyễn Duy Bảo (`@em123ngao-arch`)
 - **Reviewer nội bộ:** Đỗ Ngọc Phát (`@dongocphat007-ctrl`)
-- **Ngày cập nhật:** `14/12/2026` *(bổ sung kịch bản kiểm thử Chatbot Tài xế theo góp ý D4)*
-- **Trạng thái tài liệu:** `Ready for mentor review`
+- **Ngày cập nhật:** `16/12/2026` *(cập nhật `TC-04` khóa `BR-14`, `TC-06` `maintenance.request`, `TC-10 AI Security` & ma trận `RBAC` chuẩn bị D6)*
+- **Trạng thái tài liệu:** `Updated for D6 Review`
 - **Phạm vi tài liệu (Buổi 3 Slide 23 & 25):** Tài liệu này xác định **phương pháp và tiêu chí kiểm chứng cho MVP** trước khi code ở Buổi 5. Báo cáo kết quả thực tế (`test-report.md`) và danh sách lỗi (`known-issues.md`) sẽ được tạo sau khi triển khai ở Phase 5 (S16–S17).
 
 ---
