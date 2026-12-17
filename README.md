@@ -48,7 +48,7 @@ Chi tiết phân công trách nhiệm và thỏa thuận làm việc xem tại [
 │   │   ├── topic-discovery.md                      # Project Brief & bảng khảo sát so sánh chốt đề tài Nhà xe
 │   │   ├── business-analysis.md                    # Phân tích nghiệp vụ As-Is/To-Be, quy tắc BR-01..14 & Swimlane
 │   │   ├── luong-hoat-dong-chinh.md                # Kịch bản minh họa 7 bước End-to-End bằng số liệu ví dụ cụ thể
-│   │   ├── srs.md                                  # Đặc tả Yêu cầu (Actors, FR/NFR, Scope List 5 cột, MVP Matrix, AC)
+│   │   ├── srs.md                                  # Đặc tả Yêu cầu (Actors, FR/NFR, Scope List 6 cột, MVP Matrix, AC)
 │   │   └── d3-mentor-review.md                     # Ghi nhận lịch sử Review D3 trước khi chuyển hướng sang Nhà xe
 │   ├── architecture/
 │   │   ├── technical-research-and-poc.md           # Nghiên cứu Odoo Models, AI Capabilities & Kế hoạch POC
@@ -126,7 +126,7 @@ Nhóm áp dụng **GitHub Flow** với nhánh `main` là nhánh ổn định:
 
 ## 6. Trạng thái Review Tài liệu Pre-Development (Kiểm tra 5 tiêu chí trước D5)
 
-Mỗi tài liệu Must Have đều phải được nhóm tự kiểm tra theo **5 tiêu chí** (*Traceable, Understandable, Actionable, Verifiable, Maintainable*), ghi rõ **Tác giả, Người đóng góp, Reviewer, Ngày cập nhật** ở đầu file và chuyển trạng thái **`Ready for mentor review`** sau khi thành viên rà soát xong:
+Mỗi tài liệu Must Have đều phải được nhóm tự kiểm tra theo **5 tiêu chí** (*Traceable, Understandable, Actionable, Verifiable, Maintainable*), ghi rõ **Tác giả, Người đóng góp, Reviewer, Ngày cập nhật** ở đầu file và cập nhật trạng thái (`Ready for mentor review` trước D5 → `Updated for D6 Review` sau khi bổ sung chuẩn D6):
 
 | Tài liệu | Tác giả (Author) | Đóng góp (Contributors) | Reviewer nội bộ | Cập nhật | Trạng thái hiện tại |
 | :--- | :--- | :--- | :--- | :---: | :--- |

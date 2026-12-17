@@ -4,7 +4,7 @@
 - **Người đóng góp (Contributors):** Nguyễn Duy Bảo (`@em123ngao-arch`)
 - **Reviewer nội bộ:** Nguyễn Duy Quân (`@nguyenduyquan0609-cyber`)
 - **Ngày cập nhật:** `16/12/2026` *(cập nhật Odoo 20.0 đã kiểm chứng `POC-01/02`, `gemini-3.5-flash-lite` & chống overbooking theo góp ý D5)*
-- **Trạng thái tài liệu:** `Ready for mentor review`
+- **Trạng thái tài liệu:** `Updated for D6 Review`
 
 ---
 
