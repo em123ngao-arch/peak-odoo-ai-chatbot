@@ -3,8 +3,8 @@
 - **Tác giả (Author):** Đỗ Ngọc Phát (`@dongocphat007-ctrl` — Business & Product)
 - **Người đóng góp (Contributors):** Nguyễn Duy Bảo (`@em123ngao-arch`)
 - **Reviewer nội bộ:** Nguyễn Duy Bảo (`@em123ngao-arch`), Nguyễn Duy Quân (`@nguyenduyquan0609-cyber`)
-- **Ngày cập nhật:** `16/12/2026` *(cập nhật Bước 2 kiểm soát `Quota` & `timestamp` chống đặt trùng `BR-14`, đồng bộ Driver Check-in/Check-out)*
-- **Trạng thái tài liệu:** `Updated for D6 Review`
+- **Ngày cập nhật:** `18/12/2026` *(cập nhật Bước 1/2/6 ghi rõ quy tắc Snapshot đơn giá theo ID `BR-15`)*
+- **Trạng thái tài liệu:** `Updated Post-D6 (Synced)`
 - **Tài liệu liên quan:** [Phân tích Nghiệp vụ](business-analysis.md) · [SRS & MVP Scope](srs.md) · [Project Brief](topic-discovery.md)
 
 > **Cách đọc tài liệu này:** Tài liệu này minh họa trực quan chuỗi quy trình `Order-to-Settlement` (đã đặc tả ở [business-analysis.md](business-analysis.md)) bằng **một ví dụ xuyên suốt** (*anh Minh thuê xe đi Vũng Tàu*), kèm sơ đồ nhỏ và bảng *"ai làm gì"*. Số tiền, số km là **số giả định để minh họa**. Mã `BR-xx`, `FR-xx` trỏ trực tiếp về [business-analysis.md](business-analysis.md) và [srs.md](srs.md).
@@ -77,7 +77,7 @@ flowchart TD
 | :--- | :--- |
 | **Khách (anh Minh)** | Nhắn nhu cầu; trả lời các câu AI hỏi thêm; đồng ý đặt và để lại tên, số điện thoại. |
 | **AI** | Hỏi đủ thông tin; gọi `check_vehicle_availability` xem xe nào rảnh (ưu tiên xe tiện chuyến chiều về); gọi `get_route_price` lấy giá gói + hệ số; trả lời giá, định mức km/giờ. **Không tự bịa giá.** |
-| **Odoo** | Lưu hội thoại vào phiên chat `fleet.ai.session`. **Chưa tạo Lead** khi khách mới hỏi thăm, để tránh Lead rác. Khi khách đồng ý đặt, kiểm tra trùng SĐT rồi tạo hoặc gộp `crm.lead`, tạo `sale.order` nháp ghi cọc 30% *(lưu ý: bản nháp `Draft` chưa giữ suất xe theo `BR-14`)*. |
+| **Odoo** | Lưu hội thoại vào phiên chat `fleet.ai.session`. **Chưa tạo Lead** khi khách mới hỏi thăm, để tránh Lead rác. Khi khách đồng ý đặt, kiểm tra trùng SĐT rồi tạo hoặc gộp `crm.lead`, tạo `sale.order` nháp ghi **snapshot cứng đơn giá/định mức từ ID bảng giá (`BR-15`)** và cọc 30% *(lưu ý: bản nháp `Draft` chưa giữ suất xe theo `BR-14`, nhưng đơn giá đã được chốt cứng lúc tạo đơn)*. |
 
 **Kết quả bước 1:** Có Lead và Báo giá nháp `3.850.000đ`, cọc `1.155.000đ`, chờ Sales xử lý sáng hôm sau.
 
@@ -104,7 +104,7 @@ flowchart TD
 | Ai | Làm gì |
 | :--- | :--- |
 | **Sales** | Kiểm tra báo giá do AI tạo; gọi khách xác nhận; ghi nhận đã nhận cọc; bấm Xác nhận *(nếu hết xe cùng cỡ thì tư vấn nâng cỡ hoặc chuyển đối tác ngoài)*. |
-| **Odoo** | Khóa kiểm tra **`Quota` xe cùng cỡ trống** và lưu **`timestamp` (`confirmed_deposit_at`)** để Điều phối biết ai đặt trước (`BR-14`); gửi Gmail xác nhận kèm PDF; tự tạo `fleet.trip` trạng thái `Chờ điều phối`. |
+| **Odoo** | Khóa kiểm tra **`Quota` xe cùng cỡ trống** và lưu **`timestamp` (`confirmed_deposit_at`)** để Điều phối biết ai đặt trước (`BR-14`); gửi Gmail xác nhận kèm PDF; tự tạo `fleet.trip` trạng thái `Chờ điều phối` kèm **bộ đơn giá/định mức đã snapshot (`BR-15`)** từ báo giá. |
 
 **Kết quả bước 2:** Chuyến của anh Minh xuất hiện trong danh sách chờ điều phối.
 
@@ -214,7 +214,7 @@ flowchart TD
     G --> H["Tự tính hoa hồng bắn cuốc"]
 ```
 
-**Cách tính trong ví dụ (`BR-07`):**
+**Cách tính trong ví dụ (`BR-07`, dùng bộ giá đã snapshot theo `BR-15` trên `fleet.trip` — kể cả khi Quản lý đổi bảng giá mới về sau):**
 
 | Khoản | Cách tính | Kết quả |
 | :--- | :--- | :---: |

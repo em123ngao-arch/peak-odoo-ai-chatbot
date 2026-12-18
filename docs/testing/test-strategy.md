@@ -3,9 +3,9 @@
 - **Tác giả (Author):** Nguyễn Duy Quân (`@nguyenduyquan0609-cyber` — Quality & Verification)
 - **Người đóng góp (Contributors):** Nguyễn Duy Bảo (`@em123ngao-arch`)
 - **Reviewer nội bộ:** Đỗ Ngọc Phát (`@dongocphat007-ctrl`)
-- **Ngày cập nhật:** `16/12/2026` *(cập nhật `TC-04` khóa `BR-14`, `TC-06` `maintenance.request`, `TC-10 AI Security` & ma trận `RBAC` chuẩn bị D6)*
-- **Trạng thái tài liệu:** `Updated for D6 Review`
-- **Phạm vi tài liệu (Buổi 3 Slide 23 & 25):** Tài liệu này xác định **phương pháp và tiêu chí kiểm chứng cho MVP** trước khi code ở Buổi 5. Báo cáo kết quả thực tế (`test-report.md`) và danh sách lỗi (`known-issues.md`) sẽ được tạo sau khi triển khai ở Phase 5 (S16–S17).
+- **Ngày cập nhật:** `18/12/2026` *(cập nhật đồng bộ nghiệm thu `PEAK-24`/`PEAK-32`, bổ sung case `Snapshot Pricing BR-15` ở `TC-02` & làm rõ quyền Ghi của `Driver` trong ma trận RBAC)*
+- **Trạng thái tài liệu:** `Updated Post-D6 (Synced)`
+- **Phạm vi tài liệu (Buổi 3 Slide 23 & 25):** Tài liệu này xác định **phương pháp và tiêu chí kiểm chứng cho MVP** trước khi code ở Buổi 5. Báo cáo kết quả thực tế (`test-report.md`, `PEAK-24`) và danh sách lỗi (`known-issues.md`, chốt tại `PEAK-32`) sẽ được hoàn thiện ở Phase 5 (`S14–S18`).
 
 ---
 
@@ -34,7 +34,7 @@
 | Mã Test | Đối chiếu | Kịch bản kiểm thử (Happy Path + Edge / Failure Cases) | Kết quả kỳ vọng (Pass Criteria) |
 | :--- | :---: | :--- | :--- |
 | `TC-01` | Install | Cài mới trên DB trống & nâng cấp lại sau khi chỉnh view (`-i` / `-u`). | Exit code `0`, các menu Nhà xe hiển thị đủ, không văng lỗi XML/CSV. |
-| `TC-02` | `FR-01` | Manager tạo bảng giá HCM–Vũng Tàu (2N1Đ, 280km, vượt 12.000đ/km); thử nhập giá âm; thử dùng tài khoản Driver sửa giá. | Giá hợp lệ lưu được; giá âm bị `ValidationError`; Driver bị `AccessError`. |
+| `TC-02` | `FR-01`, `BR-15` | Manager tạo bảng giá HCM–Vũng Tàu (2N1Đ, 280km, vượt 12.000đ/km), tạo đơn/chuyến từ bảng giá đó rồi Manager sửa giá bảng giá lên mức mới; thử nhập giá âm; thử dùng tài khoản Driver sửa giá. | Giá hợp lệ lưu được; đơn/chuyến cũ giữ nguyên đơn giá/định mức đã snapshot (đơn mới lấy giá mới); giá âm bị `ValidationError`; Driver bị `AccessError`. |
 | `TC-03` | `FR-02`, `FR-03` | Khách nhắn *"alo"* rồi ngưng; khách hỏi xe 7 chỗ thứ 7 (khi có 1 chuyến 1 chiều trùng tuyến về trống); khách chốt đặt kèm tên & SĐT; khách chửi bới (`Negative`). | Nhắn *"alo"* không tạo `crm.lead`; AI trả đúng giá từ DB & gợi ý xe tiện chuyến chiều về; chốt đặt tạo Lead + Báo giá nháp cọc 30%; khiếu nại tắt bot & tạo `mail.activity`. |
 | `TC-04` | `FR-04`, `BR-14` | Xác nhận cọc trên Báo giá nháp; đội có 1 xe 7 chỗ cho 2 Sales bấm `Confirm` đồng thời 2 đơn khác nhau (hoặc nâng hạng 16 chỗ / chuyển đối tác ngoài); kiểm tra 3 case hủy chuyến: trước `10 ngày`, trước `3 ngày`, trước `12 giờ`. | Chỉ 1 đơn giữ suất thành công với `(confirmed_deposit_at, trip.id)`, đơn sau bị chặn; nâng hạng trừ đúng pool `16 chỗ`; hủy hoặc chuyển đối tác trả ngay suất xe và hoàn/phạt tính đúng `100%` / `50%` / `0%`. |
 | `TC-05` | `FR-05` | Gán 2 chuyến cách nhau `30 phút` (< đệm 60p); gán chuyến xuyên đêm chồng lấn; gán tài xế có `hr.leave` đã duyệt; gán xe đang có `maintenance.request`; bắn 2 request confirm cùng lúc trên 1 xe. | Tất cả các case vi phạm bị chặn bằng `ValidationError`/`UserError`; khi chạy đồng thời chỉ có đúng 1 chuyến vào `Confirmed`. |
@@ -52,7 +52,7 @@
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **`Sales`** | Read | Read / Sinh từ cọc | Không quyền duyệt chi | Read | Tạo/sửa bảng giá hoặc bấm duyệt `hr.expense` bị chặn. |
 | **`Dispatcher`** | Read | Read / Create / Write (gán & đổi chuyến) | Không quyền duyệt chi | Read / Create (khóa xe hỏng) | Sửa bảng giá hoặc tự duyệt phiếu chi bị chặn. |
-| **`Driver`** | Không thấy / No access | **Chỉ đọc & cập nhật chuyến của mình** (`driver_employee_id.user_id = user.id`) | **Chỉ tạo/xem phiếu chi của mình** (`employee_id.user_id = user.id`) | Read (nếu được cấp) / Không tự mở khóa xe | Đọc/sửa chuyến tài xế khác, mở bảng giá hoặc tự duyệt chi bị chặn. |
+| **`Driver`** | Không thấy / No access | **Chỉ đọc & cập nhật chuyến của mình** (`driver_employee_id.user_id = user.id`; chỉ sửa Odometer/thu hộ/checklist, chặn sửa giá/xe/trạng thái chốt) | **Chỉ tạo/đọc/cập nhật phiếu chi nháp của mình** (`employee_id.user_id = user.id`, kể cả nhập tay khi ảnh mờ; cấm tự duyệt) | Read (nếu được cấp) / Không tự mở khóa xe | Đọc/sửa chuyến tài xế khác, mở/sửa bảng giá, sửa trường điều phối hoặc tự duyệt chi bị chặn (`AccessError`). |
 | **`Manager`** | Full CRUD | Full CRUD + Quyết toán | Full CRUD + Duyệt chi | Full CRUD (mở/đóng khóa xe) | Toàn quyền cấu hình, duyệt chi và xem báo cáo lãi/lỗ. |
 
 ---
@@ -62,4 +62,4 @@
 - **Cài đặt sạch lần đầu:** `docker compose exec <odoo-service> odoo -d <db> -i peak_fleet_ai --stop-after-init`
 - **Nâng cấp sau khi sửa code:** `docker compose exec <odoo-service> odoo -d <db> -u peak_fleet_ai --stop-after-init`
 - **Chạy test tự động (`TransactionCase`):** `docker compose exec <odoo-service> odoo -d <db> --test-enable -u peak_fleet_ai --stop-after-init`
-- **Bằng chứng nghiệm thu tối thiểu (Phase 5 — `PEAK-24`):** Output terminal exit code `0` trên commit mới nhất, ảnh chụp giao diện luồng E2E và bảng tổng hợp Pass/Fail lưu tại `docs/testing/test-report.md`.
+- **Bằng chứng nghiệm thu tối thiểu (Phase 5 — `PEAK-24` & `PEAK-32`):** Output terminal exit code `0` trên commit mới nhất, ảnh chụp giao diện luồng E2E, bảng tổng hợp Pass/Fail tại `docs/testing/test-report.md` (`PEAK-24`) và biên bản `known-issues.md` + xác nhận cài sạch chéo (`PEAK-32`).
