@@ -45,10 +45,11 @@
 ## 5. Security Rules
 - **Tuyệt đối không** hardcode API key, mật khẩu, App Password Gmail hoặc token vào source code, XML, hay tài liệu Markdown.
 - **Tuyệt đối không** commit `.env`, `*.pem`, `*.key`, dữ liệu khách hàng thật hay log chứa secret lên Git. Chỉ khai báo tên biến mẫu trong `.env.example`.
-- Tuân thủ nghiêm phân quyền Odoo (`security/ir.model.access.csv` và `security/fleet_security.xml` `ir.rule`): Tài xế chỉ đọc/thao tác chuyến và phiếu chi của mình; Điều phối viên thấy toàn bộ lịch xe; Sales thấy Lead/Báo giá; Quản lý/Kế toán thấy toàn bộ chi phí, hoa hồng và báo cáo lãi/lỗ.
+- Tuân thủ nghiêm phân quyền Odoo (`security/ir.model.access.csv` và `security/fleet_security.xml` `ir.rule`): Tài xế có quyền **Đọc và Ghi (`Read/Write`) trong phạm vi của chính mình** (cập nhật Odometer/tiền thu hộ trên chuyến được gán, điền `fleet.trip.checklist`, tạo/sửa `hr.expense` nháp kể cả nhập tay khi ảnh mờ) nhưng **cấm** xem/sửa chuyến người khác, mở/sửa bảng giá, sửa trường điều phối hay tự duyệt chi; Điều phối viên thấy toàn bộ lịch xe; Sales thấy Lead/Báo giá; Quản lý/Kế toán thấy toàn bộ chi phí, hoa hồng và báo cáo lãi/lỗ.
 - Không gửi toàn bộ database hoặc PII không cần thiết (số CMND/CCCD, doanh thu nội bộ, thông tin tài khoản) vào prompt gửi lên Gemini Free Tier.
 
-## 6. Git Workflow (GitHub Flow)
+## 6. Git Workflow (GitHub Flow) & Quy trình Development Chuẩn
+- Thực hiện đầy đủ **8 bước chuẩn** tại [docs/development-workflow.md](docs/development-workflow.md) cho cả `4/4` thành viên (từ lúc nhận ticket Jira đến kiểm chứng Docker, PR review và đóng ticket).
 - **Không** code, commit hay push trực tiếp lên nhánh `main`.
 - Mọi thay đổi phải làm trên nhánh riêng đặt tên chuẩn: `<type>/<issue-id>_<short-name>` (ví dụ: `feat/PEAK-05_fleet-trip-model`, `fix/PEAK-12_lock-double-booking`, `docs/PEAK-04_pre-dev-docs`).
 - Commit message theo chuẩn: `<type>: <mô tả ngắn gọn>` (`feat`, `fix`, `docs`, `chore`, `test`, `refactor`).
@@ -78,5 +79,5 @@
   - Đặc tả Yêu cầu (SRS & MVP Scope): [docs/requirements/srs.md](docs/requirements/srs.md)
   - Nghiên cứu Odoo, AI & Kế hoạch POC: [docs/architecture/technical-research-and-poc.md](docs/architecture/technical-research-and-poc.md)
   - Kiến trúc Giải pháp & Thiết kế Tích hợp AI: [docs/architecture/solution-architecture.md](docs/architecture/solution-architecture.md)
-  - Vai trò Nhóm & Backlog 19 Buổi: [docs/team-and-roles.md](docs/team-and-roles.md), [docs/project-timeline.md](docs/project-timeline.md)
+  - Vai trò Nhóm, Quy trình Dev & Backlog 19 Buổi: [docs/team-and-roles.md](docs/team-and-roles.md), [docs/development-workflow.md](docs/development-workflow.md), [docs/project-timeline.md](docs/project-timeline.md)
   - Chiến lược Kiểm thử: [docs/testing/test-strategy.md](docs/testing/test-strategy.md)

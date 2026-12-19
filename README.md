@@ -2,7 +2,7 @@
 
 Repository làm việc chung của nhóm **PEAK** cho đồ án môn **Chuyên đề Python (Kiến Vua / ANTKING × ITC)**: xây dựng **Odoo Community Custom Module (`peak_fleet_ai`)** tích hợp **AI Agent (Google Gemini API)** phục vụ **Quản lý Điều hành Nhà xe Dịch vụ & Đội xe (4–45 chỗ)**.
 
-> **Trạng thái hiện tại (Cập nhật `16/12/2026` — Chuẩn bị D6):** Đang triển khai **`PEAK Fleet & Transport AI`** trên **Odoo `20.0` Community (ứng viên mục tiêu) + Google Gemini (`gemini-3.5-flash-lite`)**. Nhóm đã dựng `docker-compose.yml` + skeleton `peak_fleet_ai/` và hoàn tất kiểm chứng phần khung cài đặt & `hr.expense` (`POC-01`, `POC-02` — xem [poc-01-02-evidence.md](docs/architecture/poc-01-02-evidence.md)); phần nghiệp vụ (`BR-14` chống đặt trùng, `Scope List`, `POC-03..05`) đang hoàn thiện tài liệu cho D6 (`17/12/2026`) và code tới cuối Sprint 1 (`22/12/2026`).
+> **Trạng thái hiện tại (Cập nhật `18/12/2026` — Sau D6):** Đang triển khai **`PEAK Fleet & Transport AI`** trên **Odoo `20.0` Community (ứng viên mục tiêu) + Google Gemini (`gemini-3.5-flash-lite`)**. Nhóm đã hoàn tất `PEAK-1` (`docker-compose.yml`, skeleton `peak_fleet_ai/`, `POC-01` & `POC-02` — xem [poc-01-02-evidence.md](docs/architecture/poc-01-02-evidence.md)), cân đối lại tải 4/4 dev cho cả 5 Sprint (`PEAK-1..32`), và đang triển khai code Sprint 1 (`PEAK-11..14, 29, 30` & `POC-03..05`) hạn `22/12/2026`.
 
 ---
 
@@ -43,10 +43,11 @@ Chi tiết phân công trách nhiệm và thỏa thuận làm việc xem tại [
 ├── slideDoc/                                       # Tài liệu bài giảng gốc từ Mentor Kiến Vua × ITC
 ├── docs/
 │   ├── team-and-roles.md                           # Cơ cấu nhóm, Ownership 4 thành viên & quy ước phối hợp
+│   ├── development-workflow.md                     # Quy trình Development chuẩn 8 bước (Jira -> Docker -> PR -> Merge)
 │   ├── project-timeline.md                         # Kế hoạch 19 buổi & Development Backlog (Buổi 5–19)
 │   ├── requirements/
 │   │   ├── topic-discovery.md                      # Project Brief & bảng khảo sát so sánh chốt đề tài Nhà xe
-│   │   ├── business-analysis.md                    # Phân tích nghiệp vụ As-Is/To-Be, quy tắc BR-01..14 & Swimlane
+│   │   ├── business-analysis.md                    # Phân tích nghiệp vụ As-Is/To-Be, quy tắc BR-01..15 & Swimlane
 │   │   ├── luong-hoat-dong-chinh.md                # Kịch bản minh họa 7 bước End-to-End bằng số liệu ví dụ cụ thể
 │   │   ├── srs.md                                  # Đặc tả Yêu cầu (Actors, FR/NFR, Scope List 6 cột, MVP Matrix, AC)
 │   │   └── d3-mentor-review.md                     # Ghi nhận lịch sử Review D3 trước khi chuyển hướng sang Nhà xe
@@ -69,7 +70,7 @@ Chi tiết phân công trách nhiệm và thỏa thuận làm việc xem tại [
 
 ## 4. Hướng dẫn Chuẩn bị Môi trường Phát triển (Development Setup)
 
-> **Lưu ý hiện trạng (`16/12/2026`):** Bộ `docker-compose.yml` và skeleton `odoo_addons/peak_fleet_ai/` (`__init__.py`, `__manifest__.py`) đã dựng và kiểm chứng **`POC-01` & `POC-02`** ([poc-01-02-evidence.md](docs/architecture/poc-01-02-evidence.md)). **Hiện tại chưa có code nghiệp vụ (`BR-14`, `fleet.trip`, `maintenance_ext`, `gemini_client.py`) trong repo** — các phần này mới là thiết kế trong `docs/` và sẽ triển khai từ `PEAK-11..14` tới cuối Sprint 1 (`22/12/2026`).
+> **Lưu ý hiện trạng (`18/12/2026`):** Bộ `docker-compose.yml` và skeleton `odoo_addons/peak_fleet_ai/` (`__init__.py`, `__manifest__.py`) đã dựng và kiểm chứng **`POC-01` & `POC-02`** ([poc-01-02-evidence.md](docs/architecture/poc-01-02-evidence.md)). **Hiện tại chưa có code nghiệp vụ (`BR-14`, `fleet.trip`, `maintenance_ext`, `gemini_client.py`) trong repo** — các phần này mới là thiết kế trong `docs/` và sẽ triển khai từ `PEAK-11..14, 29, 30` tới cuối Sprint 1 (`22/12/2026`).
 
 ### Yêu cầu tiên quyết (Prerequisites)
 - **Git**
@@ -113,14 +114,14 @@ docker compose version
 
 ---
 
-## 5. Quy trình Làm việc Nhóm (GitHub Flow)
+## 5. Quy trình Làm việc & Development Chuẩn Nhóm (GitHub Flow)
 
-Nhóm áp dụng **GitHub Flow** với nhánh `main` là nhánh ổn định:
-1. Nhận ticket từ **Jira Scrum Board** (`PEAK`) gắn rõ tiêu chí hoàn thành (DoD).
-2. Luôn pull `main` mới nhất và tạo nhánh riêng theo chuẩn `<type>/<issue-id>_<short-name>` (ví dụ `feat/PEAK-05_fleet-trip-model`). Không push trực tiếp vào `main`.
+Nhóm áp dụng thống nhất **8 bước** từ nhận ticket Jira đến kiểm chứng Docker, mở PR và merge tại [docs/development-workflow.md](docs/development-workflow.md):
+1. Nhận ticket từ **Jira Scrum Board** (`PEAK`) kiểm tra đủ 7 tiêu chí & `Blocked by`.
+2. Luôn pull `main` mới nhất và tạo nhánh riêng theo chuẩn `<type>/<issue-id>_<short-name>` (ví dụ `feat/PEAK-11_pricing-vehicle-driver-ext`). Không push trực tiếp vào `main`.
 3. Đọc [AGENTS.md](AGENTS.md) trước khi dùng AI hỗ trợ code; với task sửa `> 2` file hoặc chạm DB/API/phân quyền, lập Plan duyệt trước khi code.
-4. Tự kiểm tra `git status`, `git diff` (bảo đảm không lọt `.env`, key, hay placeholder) và chạy test/cài đặt thực tế trước khi đẩy nhánh.
-5. Tạo Pull Request vào `main`, chờ ít nhất **1 thành viên khác review và approve** mới merge.
+4. Chạy `-u peak_fleet_ai`, `--test-enable` (dùng Mock JSON cho unit test AI), tự rà `git status` / `git diff` (bảo đảm không lọt `.env`, API key hay placeholder) trước khi đẩy nhánh.
+5. Tạo Pull Request vào `main` kèm bằng chứng chạy test, chờ ít nhất **1 thành viên khác review và approve** mới merge.
 
 ---
 
@@ -130,16 +131,17 @@ Mỗi tài liệu Must Have đều phải được nhóm tự kiểm tra theo **
 
 | Tài liệu | Tác giả (Author) | Đóng góp (Contributors) | Reviewer nội bộ | Cập nhật | Trạng thái hiện tại |
 | :--- | :--- | :--- | :--- | :---: | :--- |
-| [AGENTS.md](AGENTS.md) | Nguyễn Duy Bảo | Đỗ Ngọc Phát, Lâm Chí Vĩ | Lâm Chí Vĩ | 16/12/2026 | `Updated for D6 Review` |
+| [AGENTS.md](AGENTS.md) | Nguyễn Duy Bảo | Đỗ Ngọc Phát, Lâm Chí Vĩ | Lâm Chí Vĩ | 18/12/2026 | `Updated Post-D6 (Synced)` *(gắn `development-workflow.md` & quyền ghi `Driver`)* |
 | [topic-discovery.md](docs/requirements/topic-discovery.md) | Đỗ Ngọc Phát | Nguyễn Duy Bảo | Nguyễn Duy Quân | 16/12/2026 | `Updated for D6 Review` |
-| [business-analysis.md](docs/requirements/business-analysis.md) | Đỗ Ngọc Phát | Nguyễn Duy Bảo | Lâm Chí Vĩ | 16/12/2026 | `Updated for D6 Review` |
-| [luong-hoat-dong-chinh.md](docs/requirements/luong-hoat-dong-chinh.md) | Đỗ Ngọc Phát | Nguyễn Duy Bảo | Nguyễn Duy Bảo, Nguyễn Duy Quân | 16/12/2026 | `Updated for D6 Review` |
-| [srs.md](docs/requirements/srs.md) | Đỗ Ngọc Phát, Nguyễn Duy Quân | Nguyễn Duy Bảo | Lâm Chí Vĩ | 16/12/2026 | `Updated for D6 Review` *(đã thêm Scope List)* |
-| [technical-research-and-poc.md](docs/architecture/technical-research-and-poc.md) | Nguyễn Duy Bảo, Lâm Chí Vĩ | Nguyễn Duy Quân | Đỗ Ngọc Phát | 16/12/2026 | `Updated for D6 Review` *(`POC-01, 02 PASS`)* |
-| [solution-architecture.md](docs/architecture/solution-architecture.md) | Nguyễn Duy Bảo | Lâm Chí Vĩ, Đỗ Ngọc Phát | Nguyễn Duy Quân | 16/12/2026 | `Updated for D6 Review` |
-| [team-and-roles.md](docs/team-and-roles.md) | Nguyễn Duy Bảo | Cả nhóm PEAK | Đỗ Ngọc Phát | 16/12/2026 | `Updated for D6 Review` *(cân bằng 4/4 dev)* |
-| [project-timeline.md](docs/project-timeline.md) | Nguyễn Duy Bảo | Cả nhóm PEAK | Đỗ Ngọc Phát, Lâm Chí Vĩ | 16/12/2026 | `Updated for D6 Review` *(`Team Capacity` & `Story Points`)* |
-| [test-strategy.md](docs/testing/test-strategy.md) | Nguyễn Duy Quân | Nguyễn Duy Bảo | Đỗ Ngọc Phát | 16/12/2026 | `Updated for D6 Review` *(`TC-01..TC-10` & `RBAC`)* |
+| [business-analysis.md](docs/requirements/business-analysis.md) | Đỗ Ngọc Phát | Nguyễn Duy Bảo | Lâm Chí Vĩ | 18/12/2026 | `Updated Post-D6 (Synced)` *(bổ sung `BR-15` Snapshot Pricing)* |
+| [luong-hoat-dong-chinh.md](docs/requirements/luong-hoat-dong-chinh.md) | Đỗ Ngọc Phát | Nguyễn Duy Bảo | Nguyễn Duy Bảo, Nguyễn Duy Quân | 18/12/2026 | `Updated Post-D6 (Synced)` *(bổ sung Snapshot Pricing `BR-15`)* |
+| [srs.md](docs/requirements/srs.md) | Đỗ Ngọc Phát, Nguyễn Duy Quân | Nguyễn Duy Bảo | Lâm Chí Vĩ | 18/12/2026 | `Updated Post-D6 (Synced)` *(khớp `PEAK-1..32`, `BR-15` & `Group 6 = 24h`)* |
+| [technical-research-and-poc.md](docs/architecture/technical-research-and-poc.md) | Nguyễn Duy Bảo, Lâm Chí Vĩ | Nguyễn Duy Quân | Đỗ Ngọc Phát | 18/12/2026 | `Updated Post-D6 (Synced)` *(`POC-01, 02 PASS`; `POC-04` ↔ `PEAK-29`; `BR-15`)* |
+| [solution-architecture.md](docs/architecture/solution-architecture.md) | Nguyễn Duy Bảo | Lâm Chí Vĩ, Đỗ Ngọc Phát | Nguyễn Duy Quân | 18/12/2026 | `Updated Post-D6 (Synced)` *(bổ sung `BR-15` & quyền ghi `Driver`)* |
+| [team-and-roles.md](docs/team-and-roles.md) | Nguyễn Duy Bảo | Cả nhóm PEAK | Đỗ Ngọc Phát | 18/12/2026 | `Updated Post-D6 (Rebalanced)` *(đồng đều 4/4 dev ở cả 5 Sprint)* |
+| [development-workflow.md](docs/development-workflow.md) | Nguyễn Duy Bảo, Nguyễn Duy Quân | Đỗ Ngọc Phát, Lâm Chí Vĩ | Cả nhóm PEAK | 18/12/2026 | `New (Post-D6 SOP)` *(8 bước chuẩn Jira → PR → Merge)* |
+| [project-timeline.md](docs/project-timeline.md) | Nguyễn Duy Bảo | Cả nhóm PEAK | Đỗ Ngọc Phát, Lâm Chí Vĩ | 18/12/2026 | `Updated Post-D6 (Rebalanced)` *(tách Pre-Dev & cân tải 5 Sprints)* |
+| [test-strategy.md](docs/testing/test-strategy.md) | Nguyễn Duy Quân | Nguyễn Duy Bảo | Đỗ Ngọc Phát | 18/12/2026 | `Updated Post-D6 (Synced)` *(`TC-01..TC-10`, `BR-15`, `RBAC`, `PEAK-24/32`)* |
 
 ---
 
@@ -153,5 +155,6 @@ Mỗi tài liệu Must Have đều phải được nhóm tự kiểm tra theo **
 - **Nghiên cứu Kỹ thuật Odoo, AI & Kế hoạch POC:** [docs/architecture/technical-research-and-poc.md](docs/architecture/technical-research-and-poc.md)
 - **Kiến trúc Giải pháp & Thiết kế Tích hợp AI:** [docs/architecture/solution-architecture.md](docs/architecture/solution-architecture.md)
 - **Phân công Nhóm & Ownership:** [docs/team-and-roles.md](docs/team-and-roles.md)
+- **Quy trình Development Chuẩn (8 bước):** [docs/development-workflow.md](docs/development-workflow.md)
 - **Lộ trình 19 Buổi & Development Backlog:** [docs/project-timeline.md](docs/project-timeline.md)
 - **Chiến lược Kiểm thử (Testing Strategy):** [docs/testing/test-strategy.md](docs/testing/test-strategy.md)
