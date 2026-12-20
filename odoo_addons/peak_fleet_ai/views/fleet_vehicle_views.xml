@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_fleet_vehicle_form_peak" model="ir.ui.view">
+        <field name="name">fleet.vehicle.form.peak</field><field name="model">fleet.vehicle</field>
+        <field name="inherit_id" ref="fleet.fleet_vehicle_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/notebook" position="inside">
+                <page string="PEAK Operations" name="peak_operations">
+                    <group><field name="peak_seat_class"/><field name="peak_fuel_l_per_100km"/><field name="peak_maintenance_interval_km"/></group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>

@@ -1,0 +1,12 @@
+# -*- coding: utf-8 -*-
+from odoo import fields, models
+
+
+class HrEmployee(models.Model):
+    _inherit = "hr.employee"
+
+    peak_driver_license_class = fields.Selection(
+        [(code, f"Class {code}") for code in ("B", "C1", "C", "D1", "D2", "D")],
+        string="Driver license class",
+    )
+    peak_driver_license_expiry = fields.Date(string="Driver license expiry")

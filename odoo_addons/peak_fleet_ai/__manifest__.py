@@ -23,7 +23,13 @@
         "account",
         "mail",
     ],
-    "data": [],
+    "data": [
+        "security/ir.access.csv",
+        "data/fleet_route_pricing_data.xml",
+        "views/fleet_route_pricing_views.xml",
+        "views/fleet_vehicle_views.xml",
+        "views/hr_employee_views.xml",
+    ],
     "installable": True,
     "application": True,
 }
