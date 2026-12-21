@@ -23,7 +23,11 @@
         "account",
         "mail",
     ],
-    "data": [],
+    "data": [
+        "security/fleet_security.xml",
+        "security/ir.access.csv",
+        "views/fleet_trip_checklist_views.xml",
+    ],
     "installable": True,
     "application": True,
 }
