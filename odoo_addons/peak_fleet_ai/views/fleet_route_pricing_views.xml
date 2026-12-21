@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_fleet_route_pricing_list" model="ir.ui.view">
+        <field name="name">fleet.route.pricing.list</field>
+        <field name="model">fleet.route.pricing</field>
+        <field name="arch" type="xml">
+            <list string="Route Prices">
+                <field name="route_code"/><field name="route_name"/><field name="seat_capacity"/>
+                <field name="base_price"/><field name="included_km"/><field name="included_hours"/>
+                <field name="holiday_rate"/><field name="night_rate"/><field name="deposit_percent"/>
+                <field name="currency_id" column_invisible="True"/><field name="active" optional="hide"/>
+            </list>
+        </field>
+    </record>
+    <record id="view_fleet_route_pricing_form" model="ir.ui.view">
+        <field name="name">fleet.route.pricing.form</field>
+        <field name="model">fleet.route.pricing</field>
+        <field name="arch" type="xml">
+            <form string="Route Price">
+                <sheet>
+                    <group>
+                        <group><field name="route_code"/><field name="route_name"/><field name="seat_capacity"/></group>
+                        <group><field name="currency_id"/><field name="base_price"/><field name="deposit_percent"/><field name="active"/></group>
+                    </group>
+                    <group string="Package Limits and Surcharges">
+                        <field name="included_km"/><field name="included_hours"/>
+                        <field name="extra_km_price"/><field name="extra_hour_price"/>
+                    </group>
+                    <group string="Rate Multipliers"><field name="holiday_rate"/><field name="night_rate"/></group>
+                    <group><field name="toll_note"/></group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+    <record id="view_fleet_route_pricing_search" model="ir.ui.view">
+        <field name="name">fleet.route.pricing.search</field>
+        <field name="model">fleet.route.pricing</field>
+        <field name="arch" type="xml">
+            <search string="Search Route Prices">
+                <field name="route_code"/><field name="route_name"/><field name="seat_capacity"/>
+                <filter name="inactive" string="Archived" domain="[('active', '=', False)]"/>
+                <group><filter name="group_route" string="Route" context="{'group_by': 'route_code'}"/><filter name="group_seat" string="Vehicle Class" context="{'group_by': 'seat_capacity'}"/></group>
+            </search>
+        </field>
+    </record>
+    <record id="action_fleet_route_pricing" model="ir.actions.act_window">
+        <field name="name">Route Prices</field><field name="res_model">fleet.route.pricing</field>
+        <field name="view_mode">list,form</field><field name="search_view_id" ref="view_fleet_route_pricing_search"/>
+    </record>
+    <menuitem id="menu_fleet_route_pricing" name="Route Prices" parent="peak_fleet_ai.menu_peak_fleet_root" action="action_fleet_route_pricing" sequence="10" groups="peak_fleet_ai.group_peak_fleet_sales,peak_fleet_ai.group_peak_fleet_dispatcher,peak_fleet_ai.group_peak_fleet_manager"/>
+</odoo>
