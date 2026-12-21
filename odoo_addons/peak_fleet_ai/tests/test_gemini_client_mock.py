@@ -97,7 +97,7 @@ class TestGeminiClientMock(BaseTestCase):
         self.assertEqual(res["parsed"]["odometer_km"], 125430)
 
     @patch("requests.post")
-    def test_03_vision_invalid_json_fallback(self, mock_post):
+    def test_03_vision_invalid_or_non_dict_json_fallback(self, mock_post):
         mock_resp = MagicMock()
         mock_resp.status_code = 200
         mock_resp.json.return_value = {
@@ -112,8 +112,18 @@ class TestGeminiClientMock(BaseTestCase):
         self.assertTrue(res["fallback"])
         self.assertEqual(res["error_code"], "INVALID_JSON")
 
+        mock_resp.json.return_value = {
+            "candidates": [{"content": {"parts": [{"text": "[1, 2, 3]"}]}}]
+        }
+        res_list = gemini_client.extract_vision_json(
+            b"fake-image", "image/jpeg", "Read odometer"
+        )
+        self.assertFalse(res_list["ok"])
+        self.assertTrue(res_list["fallback"])
+        self.assertEqual(res_list["error_code"], "INVALID_JSON_SCHEMA")
+
     @patch("requests.post")
-    def test_04_timeout_and_401_fallback_masks_key(self, mock_post):
+    def test_04_timeout_and_400_401_auth_fallback_masks_key(self, mock_post):
         mock_post.side_effect = requests.exceptions.Timeout("timed out")
         res_timeout = gemini_client.generate_chat_with_tools(
             contents=[{"role": "user", "parts": [{"text": "hi"}]}]
@@ -121,18 +131,27 @@ class TestGeminiClientMock(BaseTestCase):
         self.assertFalse(res_timeout["ok"])
         self.assertTrue(res_timeout["fallback"])
         self.assertEqual(res_timeout["error_code"], "TIMEOUT")
+        self.assertEqual(mock_post.call_count, 1)
 
         mock_post.side_effect = None
-        mock_resp = MagicMock()
-        mock_resp.status_code = 401
-        mock_post.return_value = mock_resp
+        mock_resp_400 = MagicMock()
+        mock_resp_400.status_code = 400
+        mock_resp_400.json.return_value = {
+            "error": {
+                "code": 400,
+                "message": "API key not valid. Please pass a valid API key.",
+                "details": [{"reason": "API_KEY_INVALID"}],
+            }
+        }
+        mock_post.return_value = mock_resp_400
 
         with self.assertLogs(gemini_client._logger, level="WARNING") as cm:
-            res_auth = gemini_client.generate_chat_with_tools(
+            res_auth_400 = gemini_client.generate_chat_with_tools(
                 contents=[{"role": "user", "parts": [{"text": "hi"}]}]
             )
-        self.assertFalse(res_auth["ok"])
-        self.assertEqual(res_auth["error_code"], "AUTH_ERROR")
+        self.assertFalse(res_auth_400["ok"])
+        self.assertEqual(res_auth_400["error_code"], "AUTH_ERROR")
+        self.assertEqual(res_auth_400["status_code"], 400)
         joined_logs = "\n".join(cm.output)
         self.assertNotIn("test-secret-key-9876", joined_logs)
         self.assertIn("***9876", joined_logs)
@@ -150,6 +169,18 @@ class TestGeminiClientMock(BaseTestCase):
         self.assertFalse(res["ok"])
         self.assertTrue(res["fallback"])
         self.assertEqual(res["error_code"], "RATE_LIMIT")
+
+    @patch("time.sleep", return_value=None)
+    @patch("requests.post")
+    def test_06_connection_error_retries_once(self, mock_post, _mock_sleep):
+        mock_post.side_effect = requests.exceptions.ConnectionError("reset")
+        res = gemini_client.generate_chat_with_tools(
+            contents=[{"role": "user", "parts": [{"text": "hi"}]}]
+        )
+        self.assertFalse(res["ok"])
+        self.assertTrue(res["fallback"])
+        self.assertEqual(res["error_code"], "NETWORK_ERROR")
+        self.assertEqual(mock_post.call_count, 2)
 
 
 if __name__ == "__main__":

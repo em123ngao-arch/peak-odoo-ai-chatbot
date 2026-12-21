@@ -8,16 +8,17 @@
 
 ## 1. Unit Test Tự động (Mock JSON + Docker Odoo 20.0 `--test-enable`)
 
-- **Standalone Python (`unittest`):**
+- **Standalone Python (chạy trực tiếp ngoài Odoo, không cần cài `odoo`/`psycopg2`):**
   ```powershell
-  python -m unittest odoo_addons/peak_fleet_ai/tests/test_gemini_client_mock.py -v
+  python odoo_addons/peak_fleet_ai/tests/test_gemini_client_mock.py -v
   ```
-  Kết quả: **`Ran 5 tests in 0.005s` — `OK`** (`UNITTEST_EXIT=0`).
-- **Trong Docker Odoo `20.0-20261203` (`odoo_peak_clean_d7`):**
+  Kết quả: **`Ran 6 tests in 0.009s` — `OK`** (`STANDALONE_EXIT=0`).
+  *(Lưu ý: không dùng `python -m unittest odoo_addons/...` khi chạy ngoài Docker vì package `peak_fleet_ai/__init__.py` import `models` phụ thuộc Odoo/`psycopg2`.)*
+- **Trong Docker Odoo `20.0-20261203` (`odoo_peak_all_s1` sau khi gộp `PR #14, #17, #18`):**
   ```powershell
-  docker compose exec -T odoo odoo -d odoo_peak_clean_d7 --no-http --test-enable --test-tags /peak_fleet_ai -u peak_fleet_ai --stop-after-init
+  docker compose exec -T odoo odoo -d odoo_peak_all_s1 --no-http --test-enable --test-tags /peak_fleet_ai -u peak_fleet_ai --stop-after-init
   ```
-  Kết quả: **`0 failed, 0 error(s) of 5 tests when loading database 'odoo_peak_clean_d7'`** (`ODOO_TEST_EXIT=0`).
+  Kết quả: **`0 failed, 0 error(s) of 18 tests when loading database 'odoo_peak_all_s1'`** (`DOCKER_S1_EXIT=0`, gồm `6/6` `TestGeminiClientMock` + `7/7` `TestFleetTrip` + `5/5` `TestPeakSecurityAndChecklist`).
 
 ---
 
@@ -26,16 +27,21 @@
 - **Lệnh đã chạy:** `python odoo_addons/peak_fleet_ai/scripts/run_poc_03_05.py --poc05` (`POC05_EXIT=0`).
 - **Phát hiện thực tế từ API `gemini-3.5-flash-lite`:**
   - Trường chữ ký suy luận trả về trong `candidates[0].content.parts[0]` là **`thoughtSignature`** (camelCase) kèm `functionCall.id`. Vì `gemini_client.py` bảo toàn nguyên mảng `model_parts`, lượt `Turn 2` gửi lại `role: "model"` + `functionResponse` hoạt động chính xác qua REST `generateContent`.
-- **Kết quả đo thực tế (`21/12/2026`):**
-  - `Turn 1` (`get_route_price`, `HCM-VT`, `16` chỗ): `ok = true`, `has_thought_signature = true`, latency **`1216 ms` (`1.22s`)**.
-  - `Turn 2` (replay `model_parts` + `functionResponse`): `ok = true`, latency **`1184 ms` (`1.18s`)**, trả lời: *"Giá xe 16 chỗ tuyến Hồ Chí Minh đi Vũng Tàu là **3.200.000 VNĐ** (đã bao gồm 220 km)."*
-  - **Fault injection (API key sai):** trả `{ok: false, fallback: true, error_code: "HTTP_400", status_code: 400, latency_ms: 405}`, không lộ `AI_API_KEY` trong log và không gây HTTP 500.
+- **Kết quả đo thực tế (`21/12/2026`, bản cập nhật sau review PR #16):**
+  - `Turn 1` (`get_route_price`, `HCM-VT`, `16` chỗ): `ok = true`, `has_thought_signature = true`, latency **`1469 ms` (`1.47s`)**.
+  - `Turn 2` (replay `model_parts` + `functionResponse`): `ok = true`, latency **`1952 ms` (`1.95s`)**, trả lời: *"Giá xe 16 chỗ tuyến Hồ Chí Minh - Vũng Tàu là **3.200.000 VNĐ** (đã bao gồm 220 km)."*
+  - **Fault injection (API key sai):** trả `{ok: false, fallback: true, error_code: "AUTH_ERROR", status_code: 400, latency_ms: 590}` (đã nhận diện cả HTTP `400 API_KEY_INVALID`), log mask key (`***0000`) và không gây HTTP 500.
 
 ---
 
 ## 3. Live `POC-03` — Vision JSON (`10` ảnh mẫu tổng hợp: `5` rõ + `5` mờ/tối)
 
-> **Lưu ý trung thực về bộ ảnh kiểm thử:** Bộ 10 ảnh chạy bên dưới là **ảnh kiểm thử tổng hợp tạo bằng Python Pillow (`480x220` PNG)** mô phỏng Odometer/hóa đơn xăng (5 ảnh nét, 5 ảnh làm mờ `GaussianBlur radius=3.5` / giảm sáng `0.38–0.75`) nhằm xác thực khả năng gọi Vision JSON thực tế của `gemini-3.5-flash-lite` và cơ chế fallback. Có thể chạy lại `run_poc_03_05.py --vision-dir <thu_muc_anh_that>` với ảnh chụp điện thoại thực tế nếu cần bổ sung trước demo.
+> **Lưu ý trung thực & Tái lập bộ ảnh kiểm thử:** Bộ 10 ảnh chạy bên dưới là **ảnh kiểm thử tổng hợp tạo bằng Python Pillow (`480x220` PNG)** mô phỏng Odometer/hóa đơn xăng (5 ảnh nét, 5 ảnh làm mờ `GaussianBlur radius=3.5` / giảm sáng `0.38–0.75`). Để tái lập đúng 10 ảnh mẫu trên máy bất kỳ có cài Pillow:
+> ```powershell
+> python odoo_addons/peak_fleet_ai/scripts/run_poc_03_05.py --generate-fixtures ./tmp_poc03_images
+> python odoo_addons/peak_fleet_ai/scripts/run_poc_03_05.py --vision-dir ./tmp_poc03_images
+> ```
+> Có thể thay thư mục bằng ảnh chụp điện thoại thực tế trước buổi demo cuối.
 
 - **Tổng kết 10/10 lượt gọi API thật (`time.sleep(2.0)` giữa các ảnh, `0` lỗi `429`):**
   - **5/5 ảnh rõ (`01..05`):** nhận diện đúng `100%` số km Odometer (`125430`, `89210`, `142880`) và tổng tiền (`885000`, `720000`, `550000`), `confidence = "high"`.

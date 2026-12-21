@@ -12,7 +12,7 @@ DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
 GEMINI_ENDPOINT_TMPL = (
     "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 )
-DEFAULT_TIMEOUT = (5, 20)
+DEFAULT_TIMEOUT = (5, 15)
 
 
 def mask_secret(secret):
@@ -37,8 +37,26 @@ def _resolve_config(env=None):
     return model, api_key
 
 
+def _is_invalid_api_key_400(resp):
+    """Detect Gemini HTTP 400 responses caused by an invalid API key."""
+    try:
+        body = resp.json()
+    except (ValueError, TypeError):
+        return False
+    if not isinstance(body, dict):
+        return False
+    err = body.get("error")
+    if not isinstance(err, dict):
+        return False
+    for detail in err.get("details") or []:
+        if isinstance(detail, dict) and detail.get("reason") == "API_KEY_INVALID":
+            return True
+    msg = (err.get("message") or "").lower()
+    return "api key not valid" in msg or "api_key_invalid" in msg
+
+
 def _post_generate_content(payload, env=None, max_retries=1):
-    """Send a generateContent request with timeout, retry on 429/network, and safe fallback."""
+    """Send a generateContent request with timeout, retry on 429/ConnectionError, and safe fallback."""
     model, api_key = _resolve_config(env=env)
     if not api_key:
         return {
@@ -72,7 +90,9 @@ def _post_generate_content(payload, env=None, max_retries=1):
                     "model": model,
                 }
 
-            if resp.status_code in (401, 403):
+            if resp.status_code in (401, 403) or (
+                resp.status_code == 400 and _is_invalid_api_key_400(resp)
+            ):
                 _logger.warning(
                     "Gemini auth error (%s) for model=%s key=%s",
                     resp.status_code,
@@ -113,18 +133,31 @@ def _post_generate_content(payload, env=None, max_retries=1):
             }
 
         except requests.exceptions.Timeout:
-            last_error = {
+            _logger.warning("Gemini request timed out for model=%s", model)
+            return {
                 "ok": False,
                 "fallback": True,
                 "error_code": "TIMEOUT",
             }
+        except requests.exceptions.ConnectionError as exc:
+            last_error = {
+                "ok": False,
+                "fallback": True,
+                "error_code": "NETWORK_ERROR",
+            }
             if attempt < max_retries:
+                time.sleep(0.5)
                 continue
-            _logger.warning("Gemini request timed out for model=%s", model)
+            _logger.warning(
+                "Gemini network error for model=%s key=%s: %s",
+                model,
+                mask_secret(api_key),
+                exc.__class__.__name__,
+            )
             return last_error
         except requests.exceptions.RequestException as exc:
             _logger.warning(
-                "Gemini network error for model=%s key=%s: %s",
+                "Gemini request error for model=%s key=%s: %s",
                 model,
                 mask_secret(api_key),
                 exc.__class__.__name__,
@@ -145,7 +178,7 @@ def _post_generate_content(payload, env=None, max_retries=1):
 def generate_chat_with_tools(
     contents, tools=None, system_instruction=None, env=None
 ):
-    """Call Gemini generateContent and preserve raw model parts (including thought_signature)."""
+    """Call Gemini generateContent and preserve raw model parts (including thoughtSignature)."""
     payload = {"contents": contents}
     if tools:
         payload["tools"] = tools
@@ -189,7 +222,7 @@ def generate_chat_with_tools(
 def extract_vision_json(
     image_bytes, mime_type, prompt, response_schema=None, env=None
 ):
-    """Extract structured JSON from an image via Gemini inline_data."""
+    """Extract structured JSON object from an image via Gemini inline_data."""
     encoded = base64.b64encode(image_bytes).decode("ascii")
     generation_config = {"responseMimeType": "application/json"}
     if response_schema:
@@ -230,6 +263,14 @@ def extract_vision_json(
             "ok": False,
             "fallback": True,
             "error_code": "INVALID_JSON",
+            "latency_ms": result.get("latency_ms"),
+        }
+
+    if not isinstance(parsed, dict):
+        return {
+            "ok": False,
+            "fallback": True,
+            "error_code": "INVALID_JSON_SCHEMA",
             "latency_ms": result.get("latency_ms"),
         }
 

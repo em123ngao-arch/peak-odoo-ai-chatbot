@@ -18,6 +18,13 @@ if str(ADDON_ROOT) not in sys.path:
 
 from services import gemini_client
 
+MIME_BY_EXT = {
+    ".png": "image/png",
+    ".webp": "image/webp",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+}
+
 DEMO_TOOLS = [
     {
         "function_declarations": [
@@ -36,6 +43,39 @@ DEMO_TOOLS = [
         ]
     }
 ]
+
+
+def generate_poc03_fixtures(out_dir):
+    """Generate 10 reproducible synthetic odometer/fuel receipt PNGs (requires Pillow)."""
+    from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
+
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    samples = [
+        ("01_clear_odo.png", ["ODO: 125430 km", "TRIP: 215 km"], False),
+        ("02_clear_odo.png", ["ODO: 089210 km", "TRIP: 140 km"], False),
+        ("03_clear_fuel.png", ["PETROLIMEX #12", "DIESEL 0.05S", "QTY: 45.0 L", "TOTAL: 885000 VND"], False),
+        ("04_clear_fuel.png", ["PVOIL STATION", "RON 95-III", "QTY: 32.5 L", "TOTAL: 720000 VND"], False),
+        ("05_clear_mixed.png", ["ODO: 142880 km", "TOLL + FUEL: 550000 VND"], False),
+        ("06_blur_odo.png", ["ODO: 125810 km"], True),
+        ("07_blur_fuel.png", ["FUEL RECEIPT", "TOTAL: 910000 VND"], True),
+        ("08_dark_odo.png", ["ODO: 094320 km"], True),
+        ("09_dark_fuel.png", ["STATION 04", "TOTAL: 640000 VND"], True),
+        ("10_unreadable.png", ["..."], True),
+    ]
+    for name, lines, degrade in samples:
+        img = Image.new("RGB", (480, 220), (245, 245, 245))
+        draw = ImageDraw.Draw(img)
+        y = 30
+        for ln in lines:
+            draw.text((28, y), ln, fill=(15, 15, 15))
+            y += 38
+        if degrade:
+            img = img.filter(ImageFilter.GaussianBlur(radius=3.5))
+            img = ImageEnhance.Brightness(img).enhance(0.38 if "dark" in name else 0.75)
+        img.save(out / name)
+    print(f"Generated {len(samples)} synthetic fixtures in {out}")
+    return 0
 
 
 def run_smoke_test():
@@ -121,7 +161,7 @@ def run_poc05_benchmark():
 def run_vision_batch(image_dir):
     folder = Path(image_dir)
     images = sorted(
-        p for p in folder.iterdir() if p.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"}
+        p for p in folder.iterdir() if p.suffix.lower() in MIME_BY_EXT
     )
     if not images:
         print(f"No images found in {folder}")
@@ -129,7 +169,7 @@ def run_vision_batch(image_dir):
 
     results = []
     for idx, img_path in enumerate(images, start=1):
-        mime = "image/png" if img_path.suffix.lower() == ".png" else "image/jpeg"
+        mime = MIME_BY_EXT.get(img_path.suffix.lower(), "image/jpeg")
         res = gemini_client.extract_vision_json(
             img_path.read_bytes(),
             mime,
@@ -142,15 +182,19 @@ def run_vision_batch(image_dir):
         time.sleep(2.0)
 
     print(json.dumps(results, ensure_ascii=False, indent=2))
-    return 0
+    return 0 if all(r.get("ok") for r in results) else 1
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--smoke", action="store_true", help="Run 2-turn Gemini tool-call smoke test")
     parser.add_argument("--poc05", action="store_true", help="Run POC-05 multi-turn + fault injection")
+    parser.add_argument("--generate-fixtures", type=str, help="Generate 10 synthetic PNG fixtures into directory")
     parser.add_argument("--vision-dir", type=str, help="Directory with 10 sample images for POC-03")
     args = parser.parse_args()
+
+    if args.generate_fixtures:
+        sys.exit(generate_poc03_fixtures(args.generate_fixtures))
 
     if not os.environ.get("AI_API_KEY"):
         print("AI_API_KEY is not set in environment.")
