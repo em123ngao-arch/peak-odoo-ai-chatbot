@@ -5,7 +5,7 @@ from odoo.tests.common import TransactionCase
 
 @tagged("post_install", "-at_install")
 class TestPeakSecurityAndChecklist(TransactionCase):
-    """Verify RBAC isolation and fleet.trip.checklist constraints for PEAK-13."""
+    """Verify RBAC isolation, fleet.trip write guards, and checklist constraints for PEAK-13."""
 
     @classmethod
     def setUpClass(cls):
@@ -67,6 +67,25 @@ class TestPeakSecurityAndChecklist(TransactionCase):
             "driver_employee_id": cls.emp_b.id,
         })
 
+        cls.partner = cls.env["res.partner"].create({"name": "PEAK Customer Test"})
+
+        cls.trip_a = cls.env["fleet.trip"].create({
+            "partner_id": cls.partner.id,
+            "vehicle_id": cls.vehicle_a.id,
+            "driver_employee_id": cls.emp_a.id,
+            "start_datetime": "2026-12-28 01:00:00",
+            "end_datetime": "2026-12-28 05:00:00",
+            "base_price_snapshot": 3500000.0,
+        })
+        cls.trip_b = cls.env["fleet.trip"].create({
+            "partner_id": cls.partner.id,
+            "vehicle_id": cls.vehicle_b.id,
+            "driver_employee_id": cls.emp_b.id,
+            "start_datetime": "2026-12-28 01:00:00",
+            "end_datetime": "2026-12-28 05:00:00",
+            "base_price_snapshot": 4000000.0,
+        })
+
         cls.expense_product = cls.env["product.product"].search(
             [("can_be_expensed", "=", True)], limit=1
         )
@@ -78,9 +97,10 @@ class TestPeakSecurityAndChecklist(TransactionCase):
             })
 
     def test_01_driver_checklist_isolation(self):
-        """Driver A can manage own checklist, cannot read/write/unlink Driver B's."""
+        """Driver A can manage own checklist linked to trip_id, cannot read/write/unlink Driver B's."""
         checklist_a = self.env["fleet.trip.checklist"].with_user(self.user_driver_a).create({
             "name": "CHK-A-01",
+            "trip_id": self.trip_a.id,
             "phase": "pre_trip",
             "vehicle_id": self.vehicle_a.id,
             "driver_employee_id": self.emp_a.id,
@@ -91,11 +111,13 @@ class TestPeakSecurityAndChecklist(TransactionCase):
             "notes": "Checked tires",
         })
         self.assertEqual(checklist_a.odometer_km, 42010.0)
+        self.assertEqual(checklist_a.trip_id, self.trip_a)
         checklist_a.with_user(self.user_driver_a).action_confirm()
         self.assertEqual(checklist_a.state, "confirmed")
 
         checklist_b = self.env["fleet.trip.checklist"].sudo().create({
             "name": "CHK-B-01",
+            "trip_id": self.trip_b.id,
             "phase": "pre_trip",
             "vehicle_id": self.vehicle_b.id,
             "driver_employee_id": self.emp_b.id,
@@ -121,6 +143,7 @@ class TestPeakSecurityAndChecklist(TransactionCase):
         with self.assertRaises(AccessError):
             self.env["fleet.trip.checklist"].with_user(self.user_driver_a).create({
                 "name": "CHK-FAKE",
+                "trip_id": self.trip_b.id,
                 "vehicle_id": self.vehicle_b.id,
                 "driver_employee_id": self.emp_b.id,
                 "odometer_km": 100.0,
@@ -129,6 +152,7 @@ class TestPeakSecurityAndChecklist(TransactionCase):
         with self.assertRaises(ValidationError):
             self.env["fleet.trip.checklist"].sudo().create({
                 "name": "CHK-NEG",
+                "trip_id": self.trip_a.id,
                 "vehicle_id": self.vehicle_a.id,
                 "driver_employee_id": self.emp_a.id,
                 "odometer_km": -5.0,
@@ -138,6 +162,7 @@ class TestPeakSecurityAndChecklist(TransactionCase):
         """Sales is read-only; Dispatcher and Manager have full CRUD on checklist."""
         checklist = self.env["fleet.trip.checklist"].with_user(self.user_dispatcher).create({
             "name": "CHK-MGR-01",
+            "trip_id": self.trip_a.id,
             "vehicle_id": self.vehicle_a.id,
             "driver_employee_id": self.emp_a.id,
             "odometer_km": 1000.0,
@@ -151,6 +176,7 @@ class TestPeakSecurityAndChecklist(TransactionCase):
         with self.assertRaises(AccessError):
             self.env["fleet.trip.checklist"].with_user(self.user_sales).create({
                 "name": "CHK-SALES-DENIED",
+                "trip_id": self.trip_a.id,
                 "vehicle_id": self.vehicle_a.id,
                 "driver_employee_id": self.emp_a.id,
                 "odometer_km": 1000.0,
@@ -202,3 +228,69 @@ class TestPeakSecurityAndChecklist(TransactionCase):
             self.vehicle_b.with_user(self.user_driver_a).read(["license_plate"])
         with self.assertRaises(AccessError):
             self.vehicle_a.with_user(self.user_driver_a).write({"license_plate": "51A-000.00"})
+
+    def test_06_driver_trip_isolation_and_write_guard(self):
+        """Driver A can read/update allowed field-ops on own trip, blocked from other trips & dispatch/pricing fields."""
+        visible_trips = self.env["fleet.trip"].with_user(self.user_driver_a).search([
+            ("id", "in", [self.trip_a.id, self.trip_b.id])
+        ])
+        self.assertEqual(visible_trips, self.trip_a)
+
+        with self.assertRaises(AccessError):
+            self.trip_b.with_user(self.user_driver_a).read(["name"])
+
+        with self.assertRaises(AccessError):
+            self.trip_a.with_user(self.user_driver_a).action_confirm()
+
+        self.trip_a.with_user(self.user_dispatcher).action_confirm()
+        self.assertEqual(self.trip_a.state, "confirmed")
+
+        # Driver A can update whitelisted odometer/cash/notes fields and start own confirmed trip.
+        self.trip_a.with_user(self.user_driver_a).write({
+            "start_odometer": 42000.0,
+            "notes": "Departed on time",
+        })
+        self.trip_a.with_user(self.user_driver_a).action_start()
+        self.assertEqual(self.trip_a.state, "in_progress")
+
+        self.trip_a.with_user(self.user_driver_a).write({
+            "end_odometer": 42310.0,
+            "cash_collected": 3215000.0,
+        })
+        self.assertEqual(self.trip_a.end_odometer, 42310.0)
+        self.assertEqual(self.trip_a.cash_collected, 3215000.0)
+
+        # Driver A cannot tamper with dispatch, pricing, reconciliation, or lifecycle state directly.
+        for restricted_vals in (
+            {"vehicle_id": self.vehicle_b.id},
+            {"driver_employee_id": self.emp_b.id},
+            {"base_price_snapshot": 1.0},
+            {"cash_reconciled": True},
+            {"state": "done"},
+        ):
+            with self.assertRaises(AccessError):
+                self.trip_a.with_user(self.user_driver_a).write(restricted_vals)
+
+        with self.assertRaises(AccessError):
+            self.trip_a.with_user(self.user_driver_a).action_done()
+        with self.assertRaises(AccessError):
+            self.trip_a.with_user(self.user_driver_a).action_cancel()
+        with self.assertRaises(AccessError):
+            self.trip_a.with_user(self.user_driver_a).unlink()
+
+    def test_07_sales_dispatcher_manager_trip_access(self):
+        """Sales has CRU (no unlink) on trips; Dispatcher & Manager have full CRUD."""
+        sales_trip = self.env["fleet.trip"].with_user(self.user_sales).create({
+            "partner_id": self.partner.id,
+            "vehicle_id": self.vehicle_b.id,
+            "driver_employee_id": self.emp_b.id,
+            "start_datetime": "2026-12-29 01:00:00",
+            "end_datetime": "2026-12-29 05:00:00",
+        })
+        with self.assertRaises(AccessError):
+            sales_trip.with_user(self.user_sales).unlink()
+
+        sales_trip.with_user(self.user_dispatcher).action_confirm()
+        sales_trip.with_user(self.user_dispatcher).action_start()
+        sales_trip.with_user(self.user_manager).action_done()
+        self.assertEqual(sales_trip.state, "done")

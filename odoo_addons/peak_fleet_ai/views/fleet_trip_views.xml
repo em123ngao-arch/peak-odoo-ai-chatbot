@@ -1,0 +1,214 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_fleet_trip_calendar" model="ir.ui.view">
+        <field name="name">fleet.trip.calendar</field>
+        <field name="model">fleet.trip</field>
+        <field name="arch" type="xml">
+            <calendar string="Fleet Trips" date_start="start_datetime" date_stop="end_datetime"
+                      color="state" mode="week" quick_create="false">
+                <field name="name"/>
+                <field name="partner_id"/>
+                <field name="vehicle_id"/>
+                <field name="driver_employee_id"/>
+                <field name="pickup_location"/>
+                <field name="dropoff_location"/>
+                <field name="state"/>
+            </calendar>
+        </field>
+    </record>
+
+    <record id="view_fleet_trip_kanban" model="ir.ui.view">
+        <field name="name">fleet.trip.kanban</field>
+        <field name="model">fleet.trip</field>
+        <field name="arch" type="xml">
+            <kanban default_group_by="state" class="o_kanban_small_column">
+                <field name="name"/>
+                <field name="partner_id"/>
+                <field name="vehicle_id"/>
+                <field name="driver_employee_id"/>
+                <field name="start_datetime"/>
+                <field name="end_datetime"/>
+                <field name="pickup_location"/>
+                <field name="dropoff_location"/>
+                <field name="state"/>
+                <templates>
+                    <t t-name="card">
+                        <div class="oe_kanban_global_click">
+                            <strong><field name="name"/></strong>
+                            <div><field name="partner_id"/></div>
+                            <div><field name="start_datetime"/></div>
+                            <div>
+                                <field name="pickup_location"/> → <field name="dropoff_location"/>
+                            </div>
+                            <div><field name="vehicle_id"/> · <field name="driver_employee_id"/></div>
+                        </div>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <record id="view_fleet_trip_list" model="ir.ui.view">
+        <field name="name">fleet.trip.list</field>
+        <field name="model">fleet.trip</field>
+        <field name="arch" type="xml">
+            <list string="Fleet Trips" decoration-muted="state == 'cancelled'"
+                  decoration-success="state == 'done'">
+                <field name="name"/>
+                <field name="start_datetime"/>
+                <field name="end_datetime"/>
+                <field name="partner_id"/>
+                <field name="pickup_location" optional="show"/>
+                <field name="dropoff_location" optional="show"/>
+                <field name="vehicle_id"/>
+                <field name="driver_employee_id"/>
+                <field name="trip_type" optional="hide"/>
+                <field name="state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_fleet_trip_form" model="ir.ui.view">
+        <field name="name">fleet.trip.form</field>
+        <field name="model">fleet.trip</field>
+        <field name="arch" type="xml">
+            <form string="Fleet Trip">
+                <header>
+                    <button name="action_confirm" string="Confirm" type="object"
+                            class="btn-primary" invisible="state not in ('draft', 'waiting_dispatch')"/>
+                    <button name="action_start" string="Start Trip" type="object"
+                            class="btn-primary" invisible="state != 'confirmed'"/>
+                    <button name="action_done" string="Mark Done" type="object"
+                            invisible="state != 'in_progress'"/>
+                    <button name="action_cancel" string="Cancel" type="object"
+                            confirm="Cancel this trip?" invisible="state in ('done', 'cancelled')"/>
+                    <field name="state" widget="statusbar"
+                           statusbar_visible="draft,waiting_dispatch,confirmed,in_progress,done"/>
+                </header>
+                <sheet>
+                    <div class="oe_title">
+                        <h1><field name="name" readonly="1"/></h1>
+                    </div>
+                    <group>
+                        <group string="Trip">
+                            <field name="partner_id"/>
+                            <field name="sale_order_id"/>
+                            <field name="start_datetime"/>
+                            <field name="end_datetime"/>
+                            <field name="pickup_location"/>
+                            <field name="dropoff_location"/>
+                            <field name="trip_type"/>
+                            <field name="empty_return_available" invisible="trip_type != 'one_way'"/>
+                        </group>
+                        <group string="Dispatch">
+                            <field name="vehicle_id"/>
+                            <field name="driver_employee_id"/>
+                            <field name="referral_mode"/>
+                            <field name="referrer_id" invisible="referral_mode == 'direct'"/>
+                            <field name="commission_rate" invisible="referral_mode == 'direct'"/>
+                            <field name="outbound_cost" invisible="referral_mode != 'outbound_partner'"/>
+                            <field name="confirmed_deposit_at"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Pricing Snapshot">
+                            <group>
+                                <group>
+                                    <field name="route_code_snapshot"/>
+                                    <field name="route_name_snapshot"/>
+                                    <field name="seat_capacity_snapshot"/>
+                                    <field name="pricing_snapshot_at"/>
+                                </group>
+                                <group>
+                                    <field name="currency_id"/>
+                                    <field name="base_price_snapshot"/>
+                                    <field name="deposit_percent_snapshot"/>
+                                    <field name="included_km_snapshot"/>
+                                    <field name="included_hours_snapshot"/>
+                                </group>
+                            </group>
+                            <group string="Additional Rates">
+                                <field name="extra_km_price_snapshot"/>
+                                <field name="extra_hour_price_snapshot"/>
+                                <field name="holiday_rate_snapshot"/>
+                                <field name="night_rate_snapshot"/>
+                                <field name="toll_note_snapshot"/>
+                            </group>
+                        </page>
+                        <page string="Settlement">
+                            <group>
+                                <field name="deposit_amount"/>
+                                <field name="refund_amount"/>
+                                <field name="cash_collected"/>
+                                <field name="cash_reconciled"/>
+                                <field name="start_odometer"/>
+                                <field name="end_odometer"/>
+                            </group>
+                        </page>
+                        <page string="Notes"><field name="notes"/></page>
+                    </notebook>
+                </sheet>
+                <chatter/>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_fleet_trip_search" model="ir.ui.view">
+        <field name="name">fleet.trip.search</field>
+        <field name="model">fleet.trip</field>
+        <field name="arch" type="xml">
+            <search string="Search Fleet Trips">
+                <field name="name"/>
+                <field name="partner_id"/>
+                <field name="vehicle_id"/>
+                <field name="driver_employee_id"/>
+                <field name="route_code_snapshot" string="Route Code"/>
+                <filter name="upcoming" string="Upcoming" domain="[('start_datetime', '&gt;=', context_today())]"/>
+                <filter name="active" string="Active Trips" domain="[('state', 'in', ['confirmed', 'in_progress'])]"/>
+                <filter name="cancelled" string="Cancelled" domain="[('state', '=', 'cancelled')]"/>
+                <group>
+                    <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+                    <filter name="group_vehicle" string="Vehicle" context="{'group_by': 'vehicle_id'}"/>
+                    <filter name="group_driver" string="Driver" context="{'group_by': 'driver_employee_id'}"/>
+                    <filter name="group_start_date" string="Start Date" context="{'group_by': 'start_datetime:day'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_fleet_trip" model="ir.actions.act_window">
+        <field name="name">Fleet Trips</field>
+        <field name="res_model">fleet.trip</field>
+        <field name="view_mode">calendar,kanban,list,form</field>
+        <field name="search_view_id" ref="view_fleet_trip_search"/>
+        <field name="context">{'search_default_active': 1}</field>
+    </record>
+    <record id="action_fleet_trip_calendar" model="ir.actions.act_window.view">
+        <field name="sequence" eval="1"/>
+        <field name="view_mode">calendar</field>
+        <field name="view_id" ref="view_fleet_trip_calendar"/>
+        <field name="act_window_id" ref="action_fleet_trip"/>
+    </record>
+    <record id="action_fleet_trip_kanban" model="ir.actions.act_window.view">
+        <field name="sequence" eval="2"/>
+        <field name="view_mode">kanban</field>
+        <field name="view_id" ref="view_fleet_trip_kanban"/>
+        <field name="act_window_id" ref="action_fleet_trip"/>
+    </record>
+    <record id="action_fleet_trip_list" model="ir.actions.act_window.view">
+        <field name="sequence" eval="3"/>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="view_fleet_trip_list"/>
+        <field name="act_window_id" ref="action_fleet_trip"/>
+    </record>
+    <record id="action_fleet_trip_form" model="ir.actions.act_window.view">
+        <field name="sequence" eval="4"/>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_fleet_trip_form"/>
+        <field name="act_window_id" ref="action_fleet_trip"/>
+    </record>
+
+    <menuitem id="menu_peak_fleet_trips" name="Trips" parent="menu_peak_fleet_root"
+              action="action_fleet_trip" sequence="10"
+              groups="peak_fleet_ai.group_peak_fleet_sales,peak_fleet_ai.group_peak_fleet_dispatcher,peak_fleet_ai.group_peak_fleet_manager"/>
+</odoo>
