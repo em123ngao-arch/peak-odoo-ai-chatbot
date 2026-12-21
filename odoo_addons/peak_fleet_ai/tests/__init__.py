@@ -1,2 +1,10 @@
-from . import test_fleet_trip
-from . import test_security_checklist
+from . import test_gemini_client_mock
+
+try:
+    import odoo  # noqa: F401
+except ImportError:
+    odoo = None
+
+if odoo is not None:
+    from . import test_fleet_trip
+    from . import test_security_checklist
