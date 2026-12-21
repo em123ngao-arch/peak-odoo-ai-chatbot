@@ -10,8 +10,12 @@ class FleetTripChecklist(models.Model):
     _order = "checked_at desc, id desc"
 
     name = fields.Char(string="Reference", required=True, default="New")
-    # Temporary string reference until PEAK-12 (fleet.trip) is merged.
-    trip_ref = fields.Char(string="Trip Code")
+    trip_id = fields.Many2one(
+        "fleet.trip",
+        string="Trip",
+        ondelete="cascade",
+        index=True,
+    )
     phase = fields.Selection(
         [
             ("pre_trip", "Pre-Trip (Check-in)"),
@@ -61,6 +65,14 @@ class FleetTripChecklist(models.Model):
         required=True,
         default="draft",
     )
+
+    @api.onchange("trip_id")
+    def _onchange_trip_id(self):
+        if self.trip_id:
+            if self.trip_id.vehicle_id:
+                self.vehicle_id = self.trip_id.vehicle_id
+            if self.trip_id.driver_employee_id:
+                self.driver_employee_id = self.trip_id.driver_employee_id
 
     @api.constrains("odometer_km")
     def _check_odometer_non_negative(self):
