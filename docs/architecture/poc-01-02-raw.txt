@@ -72,3 +72,28 @@ POC-02 Created: 3 state= draft
 POC-02 Submitted: state= approved approval_state= approved
 POC-02 Approved: state= approved approval_state= approved
 POC-02 Rolled back cleanly
+
+
+=== [3] Re-verify clean DB install (-i) on 2026-12-21 ===
+Command: docker compose exec -T odoo odoo -d odoo_peak_clean_d7 -i peak_fleet_ai --without-demo=all --stop-after-init
+2026-12-21 04:09:49,688 20 INFO odoo_peak_clean_d7 odoo.modules.loading: 88 modules loaded in 51.43s, 62577 queries (+62578 extra)
+2026-12-21 04:09:50,963 20 INFO odoo_peak_clean_d7 odoo.modules.loading: Modules loaded.
+2026-12-21 04:09:52,229 20 INFO odoo_peak_clean_d7 odoo.registry: Registry loaded in 63.198s
+2026-12-21 04:09:52,229 20 INFO odoo_peak_clean_d7 odoo.service.server.ThreadedServer: Initiating shutdown
+2026-12-21 04:09:52,331 20 INFO odoo_peak_clean_d7 odoo.sql_db: ConnectionPool(read/write;used=0/count=0/max=64): Closed 1 connections
+INSTALL_EXIT=0
+
+=== [4] Re-verify upgrade (-u) & shell check on odoo_peak_clean_d7 (2026-12-21) ===
+Command: docker compose exec -T odoo odoo -d odoo_peak_clean_d7 --test-enable --test-tags /peak_fleet_ai -u peak_fleet_ai --stop-after-init
+2026-12-21 04:10:09,734 28 INFO odoo_peak_clean_d7 odoo.modules.loading: Module peak_fleet_ai loaded in 0.31s, 15 queries (+15 other)
+2026-12-21 04:10:09,740 28 INFO odoo_peak_clean_d7 odoo.modules.loading: 88 modules loaded in 0.78s, 15 queries (+15 extra)
+2026-12-21 04:10:10,800 28 INFO odoo_peak_clean_d7 odoo.modules.loading: Modules loaded.
+2026-12-21 04:10:10,815 28 INFO odoo_peak_clean_d7 odoo.registry: Registry loaded in 3.504s
+UPGRADE_TEST_EXIT=0
+
+Command: docker compose exec -T odoo odoo shell -d odoo_peak_clean_d7 --no-http --stop-after-init
+2026-12-21 04:10:51,015 52 INFO odoo_peak_clean_d7 odoo.modules.loading: 88 modules loaded in 0.38s, 0 queries (+0 extra)
+2026-12-21 04:10:51,202 52 INFO odoo_peak_clean_d7 odoo.registry: Registry loaded in 0.606s
+INSTALLED_COUNT= 11 ['account', 'crm', 'fleet', 'hr', 'hr_expense', 'hr_fleet', 'hr_holidays', 'mail', 'maintenance', 'peak_fleet_ai', 'sale_management']
+POC02_EXPENSE_ID= 1 STATE= draft
+SHELL_EXIT=0
