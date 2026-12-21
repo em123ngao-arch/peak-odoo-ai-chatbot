@@ -3,7 +3,7 @@
 - **Tác giả (Author):** Đỗ Ngọc Phát (`@dongocphat007-ctrl` — Business & Product)
 - **Người đóng góp (Contributors):** Nguyễn Duy Bảo (`@em123ngao-arch`)
 - **Reviewer nội bộ:** Nguyễn Duy Bảo (`@em123ngao-arch`), Nguyễn Duy Quân (`@nguyenduyquan0609-cyber`)
-- **Ngày cập nhật:** `18/12/2026` *(cập nhật Bước 1/2/6 ghi rõ quy tắc Snapshot đơn giá theo ID `BR-15`)*
+- **Ngày cập nhật:** `21/12/2026` *(cập nhật Bước 1/2/6 ghi rõ quy tắc Snapshot đơn giá theo ID `BR-15` & `ir.access` Odoo `20.0`)*
 - **Trạng thái tài liệu:** `Updated Post-D6 (Synced)`
 - **Tài liệu liên quan:** [Phân tích Nghiệp vụ](business-analysis.md) · [SRS & MVP Scope](srs.md) · [Project Brief](topic-discovery.md)
 
@@ -159,7 +159,7 @@ Odoo kiểm tra các điều kiện sau trước khi cho gán:
 
 ### Bước 4 — Giao xe & Khởi hành
 
-**Chuyện gì xảy ra:** Sáng thứ Bảy, tài xế Tâm mở khung **Driver Chat** trên điện thoại nhắn: *"Hôm nay tôi chạy chuyến nào, khách đã cọc bao nhiêu?"* — AI (`get_driver_trips`, chỉ trả đúng chuyến của anh Tâm theo `ir.rule`) báo ngay giờ đón, SĐT anh Minh và số tiền mặt dự kiến thu. Sau đó anh Tâm nhắn kèm chụp ảnh: *"Chuẩn bị khởi hành, lốp/đèn/máy lạnh bình thường"* và ảnh công-tơ-mét `42.000 km`.
+**Chuyện gì xảy ra:** Sáng thứ Bảy, tài xế Tâm mở khung **Driver Chat** trên điện thoại nhắn: *"Hôm nay tôi chạy chuyến nào, khách đã cọc bao nhiêu?"* — AI (`get_driver_trips`, chỉ trả đúng chuyến của anh Tâm theo `ir.access`) báo ngay giờ đón, SĐT anh Minh và số tiền mặt dự kiến thu. Sau đó anh Tâm nhắn kèm chụp ảnh: *"Chuẩn bị khởi hành, lốp/đèn/máy lạnh bình thường"* và ảnh công-tơ-mét `42.000 km`.
 
 ```mermaid
 flowchart TD

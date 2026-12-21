@@ -3,7 +3,7 @@
 - **Tác giả (Author):** Nguyễn Duy Bảo (`@em123ngao-arch`), Lâm Chí Vĩ (`@lamchivi`)
 - **Người đóng góp (Contributors):** Nguyễn Duy Quân (`@nguyenduyquan0609-cyber`)
 - **Reviewer nội bộ:** Đỗ Ngọc Phát (`@dongocphat007-ctrl`)
-- **Ngày cập nhật:** `18/12/2026` *(cập nhật đồng bộ tham chiếu `PEAK-29` cho `POC-04` và bộ field Snapshot Pricing `BR-15` trên `sale.order`/`fleet.trip`)*
+- **Ngày cập nhật:** `21/12/2026` *(cập nhật đồng bộ tham chiếu `PEAK-29` cho `POC-04` prototype, Snapshot Pricing `BR-15` & `ir.access` của Odoo `20.0`)*
 - **Trạng thái tài liệu:** `Updated Post-D6 (Synced)` *(`POC-01`, `POC-02` đã chạy PASS trên Docker ngày `16/12/2026`; `POC-03`, `POC-04`, `POC-05` giữ hạn tới cuối Sprint 1 `22/12/2026`)*
 - **Nguyên tắc kiểm chứng (Buổi 3 Slide 12, 14, 28):** Phân tách rõ thông tin **đã kiểm chứng từ tài liệu chính thức** (`odoo.com`, `ai.google.dev`) với các giả định **chưa chạy thử trên instance địa phương** (`Pending Verification`).
 
@@ -53,7 +53,7 @@ Theo tài liệu chính thức `ai.google.dev/gemini-api/docs` (cập nhật ki�
 | Tác vụ | Dùng LLM (Gemini) | Dùng Python / Odoo ORM cố định | Lý do kỹ thuật |
 | :--- | :---: | :---: | :--- |
 | Hiểu ý định câu hỏi đặt xe tự do, trả lời tự nhiên, nhận diện cảm xúc bức xúc | ✅ | — | Ngôn ngữ khách đa dạng, không cố định theo menu số. |
-| **Tài xế chat trực tiếp (`Driver Chat`):** hỏi lịch chạy, tiền thu hộ, làm checklist bằng ngôn ngữ tự nhiên & báo sự cố/kẹt xe giữa đường | ✅ *(ý định + bóc tách)* | ✅ *(lọc `ir.rule` + tạo activity)* | Tài xế đang di chuyển ngại gõ nhiều form; AI chuyển câu nói tự nhiên thành tham số gọi tool đúng chuẩn. |
+| **Tài xế chat trực tiếp (`Driver Chat`):** hỏi lịch chạy, tiền thu hộ, làm checklist bằng ngôn ngữ tự nhiên & báo sự cố/kẹt xe giữa đường | ✅ *(ý định + bóc tách)* | ✅ *(lọc `ir.access` + tạo activity)* | Tài xế đang di chuyển ngại gõ nhiều form; AI chuyển câu nói tự nhiên thành tham số gọi tool đúng chuẩn. |
 | **Điều phối / Sales / Quản lý chat Copilot nội bộ:** hỏi nhanh xe trống, xe chiều về, tổng tiền mặt tài xế đang giữ | ✅ *(diễn giải câu hỏi)* | ✅ *(truy vấn ORM thật)* | Giảm thao tác lọc nhiều màn hình nhưng số liệu luôn lấy trực tiếp từ DB Odoo. |
 | Chọn nhánh gợi ý xe lớn hơn hoặc giờ lân cận khi hết xe | ✅ *(điều phối gọi tool)* | ✅ *(dữ liệu thật)* | LLM suy luận phương án thay thế từ kết quả tool trả về. |
 | Bóc tách số km & tiền từ ảnh công-tơ-mét, hóa đơn xăng | ✅ *(Gemini Vision)* | ✅ *(validate ngưỡng)* | Ảnh hóa đơn VN đa dạng mẫu; code chặn `km_mới < km_cũ`. |

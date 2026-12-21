@@ -3,7 +3,7 @@
 - **Tác giả (Author):** Nguyễn Duy Bảo (`@em123ngao-arch`), Nguyễn Duy Quân (`@nguyenduyquan0609-cyber`)
 - **Người đóng góp (Contributors):** Đỗ Ngọc Phát (`@dongocphat007-ctrl`), Lâm Chí Vĩ (`@lamchivi`)
 - **Reviewer nội bộ:** Cả nhóm PEAK (`4/4` thành viên thống nhất áp dụng từ Sprint 1)
-- **Ngày ban hành:** `18/12/2026`
+- **Ngày cập nhật:** `21/12/2026` *(cập nhật chuẩn phân quyền `ir.access.csv` + `write()` guard trên Odoo `20.0`)*
 - **Áp dụng cho:** Toàn bộ `4/4` thành viên khi thực hiện mọi ticket từ `PEAK-11` đến `PEAK-32` trên `Odoo 20.0 Community`.
 
 ---
@@ -51,7 +51,7 @@ Trước khi bắt tay vào ticket đầu tiên, cả `4/4` thành viên phải 
 
 ### Bước 3 — Đọc `AGENTS.md` & Lập Plan Ngắn (Làn Chuẩn)
 - Luôn đọc [AGENTS.md](../AGENTS.md) và tài liệu thiết kế liên quan ([SRS](requirements/srs.md), [Business Analysis](requirements/business-analysis.md), [Solution Architecture](architecture/solution-architecture.md)).
-- Nếu ticket sửa **`> 2` file phi cơ học**, chạm **DB schema**, **phân quyền (`ACL`/`ir.rule`)**, **API contract** hoặc **logic nghiệp vụ cốt lõi** (cọc `BR-14`, `Snapshot Pricing BR-15`, khóa lịch `fleet.trip`, đối soát/quyết toán): **lập Plan ngắn** (mục tiêu, danh sách file sửa, edge cases, lệnh test) trước khi sửa code.
+- Nếu ticket sửa **`> 2` file phi cơ học**, chạm **DB schema**, **phân quyền (`ir.access.csv` / `write()` guard)**, **API contract** hoặc **logic nghiệp vụ cốt lõi** (cọc `BR-14`, `Snapshot Pricing BR-15`, khóa lịch `fleet.trip`, đối soát/quyết toán): **lập Plan ngắn** (mục tiêu, danh sách file sửa, edge cases, lệnh test) trước khi sửa code.
 
 ### Bước 4 — Triển khai Code Đúng Vùng Ownership & Quy chuẩn Kỹ thuật
 - Chỉ sửa đúng các file thuộc vùng phụ trách trong [team-and-roles.md](team-and-roles.md); nếu cần đụng file dùng chung (`__manifest__.py`, `models/__init__.py`, `views/peak_menus.xml`), báo trước trên nhóm để tránh conflict khi merge.
