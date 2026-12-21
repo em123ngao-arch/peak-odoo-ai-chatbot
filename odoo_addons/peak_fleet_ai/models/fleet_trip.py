@@ -444,16 +444,17 @@ class FleetTrip(models.Model):
         vehicle_ids = sorted({rec.vehicle_id.id for rec in self if rec.vehicle_id})
         driver_ids = sorted({rec.driver_employee_id.id for rec in self if rec.driver_employee_id})
         try:
-            if vehicle_ids:
-                self.env.cr.execute(
-                    "SELECT id FROM fleet_vehicle WHERE id IN %s ORDER BY id FOR UPDATE NOWAIT",
-                    (tuple(vehicle_ids),),
-                )
-            if driver_ids:
-                self.env.cr.execute(
-                    "SELECT id FROM hr_employee WHERE id IN %s ORDER BY id FOR UPDATE NOWAIT",
-                    (tuple(driver_ids),),
-                )
+            with self.env.cr.savepoint():
+                if vehicle_ids:
+                    self.env.cr.execute(
+                        "SELECT id FROM fleet_vehicle WHERE id IN %s ORDER BY id FOR UPDATE NOWAIT",
+                        (tuple(vehicle_ids),),
+                    )
+                if driver_ids:
+                    self.env.cr.execute(
+                        "SELECT id FROM hr_employee WHERE id IN %s ORDER BY id FOR UPDATE NOWAIT",
+                        (tuple(driver_ids),),
+                    )
         except Exception as err:
             if isinstance(err, pg_errors.LockNotAvailable) or getattr(err, "pgcode", None) == "55P03":
                 raise UserError(
