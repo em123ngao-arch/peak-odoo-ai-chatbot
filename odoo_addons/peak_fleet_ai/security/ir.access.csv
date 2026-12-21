@@ -1,0 +1,7 @@
+id,name,model_id,group_id/id,operation,domain
+access_fleet_trip_checklist_driver,Checklist: Driver own records,fleet.trip.checklist,peak_fleet_ai.group_peak_fleet_driver,cru,"[('driver_employee_id.user_id', '=', user.id)]"
+access_fleet_trip_checklist_sales,Checklist: Sales read,fleet.trip.checklist,peak_fleet_ai.group_peak_fleet_sales,r,
+access_fleet_trip_checklist_dispatcher,Checklist: Dispatcher full,fleet.trip.checklist,peak_fleet_ai.group_peak_fleet_dispatcher,crud,
+access_fleet_trip_checklist_manager,Checklist: Manager full,fleet.trip.checklist,peak_fleet_ai.group_peak_fleet_manager,crud,
+access_fleet_vehicle_driver_assigned,Vehicle: Driver read assigned vehicle,fleet.vehicle,peak_fleet_ai.group_peak_fleet_driver,r,"[('driver_employee_id.user_id', '=', user.id)]"
+access_hr_expense_driver_own,Expense: Driver own expenses,hr.expense,peak_fleet_ai.group_peak_fleet_driver,cru,"[('employee_id.user_id', '=', user.id)]"
