@@ -26,6 +26,7 @@
     "data": [
         "security/fleet_security.xml",
         "security/ir.access.csv",
+        "data/fleet_sequence_data.xml",
         "views/fleet_trip_checklist_views.xml",
     ],
     "installable": True,
