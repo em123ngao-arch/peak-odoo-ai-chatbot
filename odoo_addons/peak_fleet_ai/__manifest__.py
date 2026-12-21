@@ -24,7 +24,9 @@
         "mail",
     ],
     "data": [
+        "security/fleet_security.xml",
         "security/ir.access.csv",
+        "views/fleet_trip_checklist_views.xml",
         "data/fleet_route_pricing_data.xml",
         "views/fleet_route_pricing_views.xml",
         "views/fleet_vehicle_views.xml",

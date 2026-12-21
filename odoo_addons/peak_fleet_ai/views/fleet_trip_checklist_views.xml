@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_fleet_trip_checklist_list" model="ir.ui.view">
+        <field name="name">fleet.trip.checklist.list</field>
+        <field name="model">fleet.trip.checklist</field>
+        <field name="arch" type="xml">
+            <list string="Trip Checklists">
+                <field name="name"/>
+                <field name="trip_ref"/>
+                <field name="phase"/>
+                <field name="vehicle_id"/>
+                <field name="driver_employee_id"/>
+                <field name="odometer_km"/>
+                <field name="checked_at"/>
+                <field name="state"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_fleet_trip_checklist_form" model="ir.ui.view">
+        <field name="name">fleet.trip.checklist.form</field>
+        <field name="model">fleet.trip.checklist</field>
+        <field name="arch" type="xml">
+            <form string="Trip Vehicle Checklist">
+                <header>
+                    <button name="action_confirm" string="Confirm" type="object"
+                            class="btn-primary" invisible="state != 'draft'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,confirmed"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="trip_ref"/>
+                            <field name="phase"/>
+                            <field name="checked_at"/>
+                        </group>
+                        <group>
+                            <field name="vehicle_id"/>
+                            <field name="driver_employee_id"/>
+                            <field name="odometer_km"/>
+                            <field name="fuel_level_note"/>
+                        </group>
+                    </group>
+                    <group string="Inspection Items">
+                        <group>
+                            <field name="tires_ok"/>
+                            <field name="lights_ok"/>
+                        </group>
+                        <group>
+                            <field name="ac_ok"/>
+                            <field name="cleanliness_ok"/>
+                        </group>
+                    </group>
+                    <group string="Notes &amp; Attachments">
+                        <field name="notes"/>
+                        <field name="attachment_ids" widget="many2many_binary"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_fleet_trip_checklist" model="ir.actions.act_window">
+        <field name="name">Trip Checklists</field>
+        <field name="res_model">fleet.trip.checklist</field>
+        <field name="view_mode">list,form</field>
+    </record>
+
+    <menuitem id="menu_peak_fleet_root"
+              name="PEAK Fleet AI"
+              sequence="225"
+              groups="peak_fleet_ai.group_peak_fleet_driver,peak_fleet_ai.group_peak_fleet_sales,peak_fleet_ai.group_peak_fleet_dispatcher,peak_fleet_ai.group_peak_fleet_manager"/>
+
+    <menuitem id="menu_peak_fleet_checklist"
+              name="Trip Checklists"
+              parent="menu_peak_fleet_root"
+              action="action_fleet_trip_checklist"
+              sequence="30"/>
+</odoo>

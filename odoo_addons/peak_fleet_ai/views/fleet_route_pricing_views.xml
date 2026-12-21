@@ -47,6 +47,5 @@
         <field name="name">Route Prices</field><field name="res_model">fleet.route.pricing</field>
         <field name="view_mode">list,form</field><field name="search_view_id" ref="view_fleet_route_pricing_search"/>
     </record>
-    <menuitem id="menu_peak_root" name="PEAK Fleet" sequence="35" groups="fleet.fleet_group_user,sales_team.group_sale_salesman"/>
-    <menuitem id="menu_fleet_route_pricing" name="Route Prices" parent="menu_peak_root" action="action_fleet_route_pricing" sequence="10" groups="fleet.fleet_group_user,sales_team.group_sale_salesman"/>
+    <menuitem id="menu_fleet_route_pricing" name="Route Prices" parent="peak_fleet_ai.menu_peak_fleet_root" action="action_fleet_route_pricing" sequence="10" groups="peak_fleet_ai.group_peak_fleet_sales,peak_fleet_ai.group_peak_fleet_dispatcher,peak_fleet_ai.group_peak_fleet_manager"/>
 </odoo>

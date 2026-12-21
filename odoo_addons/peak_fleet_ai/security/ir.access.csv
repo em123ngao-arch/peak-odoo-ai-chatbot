@@ -1,4 +1,10 @@
 id,name,model_id,group_id/id,operation,domain
-access_route_pricing_dispatcher,route pricing read - fleet,fleet.route.pricing,fleet.fleet_group_user,r,
-access_route_pricing_sales,route pricing read - sales,fleet.route.pricing,sales_team.group_sale_salesman,r,
-access_route_pricing_manager,route pricing manage,fleet.route.pricing,fleet.fleet_group_manager,crud,
+access_fleet_trip_checklist_driver,Checklist: Driver own records,fleet.trip.checklist,peak_fleet_ai.group_peak_fleet_driver,cru,"[('driver_employee_id.user_id', '=', user.id)]"
+access_fleet_trip_checklist_sales,Checklist: Sales read,fleet.trip.checklist,peak_fleet_ai.group_peak_fleet_sales,r,
+access_fleet_trip_checklist_dispatcher,Checklist: Dispatcher full,fleet.trip.checklist,peak_fleet_ai.group_peak_fleet_dispatcher,crud,
+access_fleet_trip_checklist_manager,Checklist: Manager full,fleet.trip.checklist,peak_fleet_ai.group_peak_fleet_manager,crud,
+access_fleet_vehicle_driver_assigned,Vehicle: Driver read assigned vehicle,fleet.vehicle,peak_fleet_ai.group_peak_fleet_driver,r,"[('driver_employee_id.user_id', '=', user.id)]"
+access_hr_expense_driver_own,Expense: Driver own expenses,hr.expense,peak_fleet_ai.group_peak_fleet_driver,cru,"[('employee_id.user_id', '=', user.id)]"
+access_route_pricing_sales,Route pricing: Sales read,fleet.route.pricing,peak_fleet_ai.group_peak_fleet_sales,r,
+access_route_pricing_dispatcher,Route pricing: Dispatcher read,fleet.route.pricing,peak_fleet_ai.group_peak_fleet_dispatcher,r,
+access_route_pricing_manager,Route pricing: Manager full,fleet.route.pricing,peak_fleet_ai.group_peak_fleet_manager,crud,
