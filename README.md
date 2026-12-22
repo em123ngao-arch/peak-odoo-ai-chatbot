@@ -70,7 +70,7 @@ Chi tiết phân công trách nhiệm và thỏa thuận làm việc xem tại [
 
 ## 4. Hướng dẫn Chuẩn bị Môi trường Phát triển (Development Setup)
 
-> **Lưu ý hiện trạng (`21/12/2026`):** Bộ `docker-compose.yml` và skeleton `odoo_addons/peak_fleet_ai/` (`__init__.py`, `__manifest__.py`) đã dựng và kiểm chứng **`POC-01` & `POC-02`** ([poc-01-02-evidence.md](docs/architecture/poc-01-02-evidence.md)). **Hiện tại trên `main` chưa có code nghiệp vụ (`BR-14`, `BR-15`, `fleet.trip`, `maintenance_ext`, `gemini_client.py`)** — các phần này đang được triển khai từ `PEAK-11..14, 29, 30` tới cuối Sprint 1 (`22/12/2026`).
+> **Lưu ý hiện trạng (`22/12/2026` — Cuối Sprint 1 / Gate S07):** Toàn bộ nhiệm vụ Sprint 1 (`PEAK-1, 11, 12, 13, 14, 29, 30`) đã được hợp nhất lên `main` (`8b65177`, đạt **`28/28` post-tests pass** trên Docker Odoo `20.0` và **`POC-01..05` PASS**, xem [poc-04-and-s07-summary.md](docs/architecture/poc-04-and-s07-summary.md)). Các tính năng chặng tiếp theo (`BR-14 Quota` cọc trên `sale.order`, Chatbot AI Orchestrator, `maintenance_ext`, Quyết toán) sẽ triển khai ở **Sprint 2–5 (`PEAK-15..28, 31, 32`)**.
 
 ### Yêu cầu tiên quyết (Prerequisites)
 - **Git**
