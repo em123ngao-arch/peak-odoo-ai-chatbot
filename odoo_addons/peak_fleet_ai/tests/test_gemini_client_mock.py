@@ -1,3 +1,5 @@
+import base64
+import json
 import os
 import sys
 import unittest
@@ -181,6 +183,114 @@ class TestGeminiClientMock(BaseTestCase):
         self.assertTrue(res["fallback"])
         self.assertEqual(res["error_code"], "NETWORK_ERROR")
         self.assertEqual(mock_post.call_count, 2)
+
+    @patch("requests.post")
+    def test_07_vision_encodes_real_or_sample_image_and_schema(self, mock_post):
+        repo_root = Path(__file__).resolve().parents[3]
+        img_dir = repo_root / "img_test"
+        mime_map = {
+            ".png": "image/png",
+            ".webp": "image/webp",
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+        }
+        candidate = None
+        if img_dir.is_dir():
+            files = sorted(
+                p for p in img_dir.iterdir()
+                if p.is_file() and p.suffix.lower() in mime_map
+            )
+            if files:
+                candidate = files[0]
+
+        if candidate is not None:
+            img_bytes = candidate.read_bytes()
+            mime_type = mime_map[candidate.suffix.lower()]
+        else:
+            # Inside Docker Odoo only ./odoo_addons is mounted, so fall back to a 1x1 PNG.
+            img_bytes = base64.b64decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+            )
+            mime_type = "image/png"
+
+        schema = {
+            "type": "OBJECT",
+            "properties": {
+                "odometer_km": {"type": "INTEGER", "nullable": True},
+                "total_amount": {"type": "NUMBER", "nullable": True},
+                "confidence": {"type": "STRING", "enum": ["high", "low"]},
+            },
+            "required": ["odometer_km", "total_amount", "confidence"],
+        }
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {
+            "candidates": [
+                {
+                    "content": {
+                        "parts": [
+                            {
+                                "text": json.dumps(
+                                    {
+                                        "odometer_km": 349999,
+                                        "total_amount": None,
+                                        "confidence": "high",
+                                    }
+                                )
+                            }
+                        ]
+                    }
+                }
+            ]
+        }
+        mock_post.return_value = mock_resp
+
+        res = gemini_client.extract_vision_json(
+            img_bytes, mime_type, "Read odometer", response_schema=schema
+        )
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["parsed"]["odometer_km"], 349999)
+
+        sent_payload = mock_post.call_args.kwargs["json"]
+        inline_data = sent_payload["contents"][0]["parts"][1]["inline_data"]
+        self.assertEqual(inline_data["mime_type"], mime_type)
+        self.assertEqual(base64.b64decode(inline_data["data"]), img_bytes)
+        self.assertEqual(
+            sent_payload["generationConfig"]["responseMimeType"],
+            "application/json",
+        )
+        self.assertEqual(
+            sent_payload["generationConfig"]["responseSchema"],
+            schema,
+        )
+
+    @patch("requests.post")
+    def test_08_vision_low_confidence_null_passthrough(self, mock_post):
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = {
+            "candidates": [
+                {
+                    "content": {
+                        "parts": [
+                            {
+                                "text": '{"odometer_km": null, "total_amount": null, "confidence": "low"}'
+                            }
+                        ]
+                    }
+                }
+            ]
+        }
+        mock_post.return_value = mock_resp
+
+        res = gemini_client.extract_vision_json(
+            b"blur-bytes", "image/webp", "Read odometer"
+        )
+        self.assertTrue(res["ok"])
+        self.assertFalse(res["fallback"])
+        self.assertIsNone(res["parsed"]["odometer_km"])
+        self.assertIsNone(res["parsed"]["total_amount"])
+        self.assertEqual(res["parsed"]["confidence"], "low")
 
 
 if __name__ == "__main__":
