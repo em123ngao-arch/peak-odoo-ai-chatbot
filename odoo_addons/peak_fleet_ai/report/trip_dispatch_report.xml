@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="action_report_trip_dispatch" model="ir.actions.report">
+        <field name="name">PEAK Booking Confirmation</field>
+        <field name="model">sale.order</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">peak_fleet_ai.report_trip_dispatch_document</field>
+        <field name="print_report_name">'PEAK_Booking_%s' % (object.name)</field>
+        <field name="binding_model_id" ref="sale.model_sale_order"/>
+        <field name="binding_type">report</field>
+    </record>
+
+    <template id="report_trip_dispatch_document">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="o">
+                <t t-call="web.external_layout">
+                    <div class="page">
+                        <h2>Phiếu Xác Nhận Đặt Xe — <span t-field="o.name"/></h2>
+                        <p>
+                            <strong>Khách hàng:</strong> <span t-field="o.partner_id.name"/>
+                            <t t-if="o.partner_id.phone"> — <span t-field="o.partner_id.phone"/></t>
+                        </p>
+                        <table class="table table-sm mt-3">
+                            <tbody>
+                                <tr>
+                                    <th>Mã chuyến xe</th>
+                                    <td><span t-field="o.peak_trip_id.name"/></td>
+                                    <th>Trạng thái cọc</th>
+                                    <td><span t-field="o.peak_deposit_state"/></td>
+                                </tr>
+                                <tr>
+                                    <th>Tuyến đường</th>
+                                    <td><span t-field="o.peak_route_name_snapshot"/> (<span t-field="o.peak_route_code_snapshot"/>)</td>
+                                    <th>Hạng xe</th>
+                                    <td><span t-field="o.peak_seat_capacity_snapshot"/></td>
+                                </tr>
+                                <tr>
+                                    <th>Thời gian đi</th>
+                                    <td><span t-field="o.peak_start_datetime"/></td>
+                                    <th>Thời gian về</th>
+                                    <td><span t-field="o.peak_end_datetime"/></td>
+                                </tr>
+                                <tr>
+                                    <th>Điểm đón</th>
+                                    <td><span t-field="o.peak_pickup_location"/></td>
+                                    <th>Điểm trả</th>
+                                    <td><span t-field="o.peak_dropoff_location"/></td>
+                                </tr>
+                                <tr>
+                                    <th>Giá gói (Snapshot)</th>
+                                    <td><span t-field="o.peak_base_price_snapshot"/></td>
+                                    <th>Tiền cọc đã xác nhận</th>
+                                    <td><span t-field="o.peak_deposit_amount"/></td>
+                                </tr>
+                                <tr>
+                                    <th>Định mức km / giờ</th>
+                                    <td><span t-field="o.peak_included_km_snapshot"/> km / <span t-field="o.peak_included_hours_snapshot"/> giờ</td>
+                                    <th>Thời điểm chốt cọc</th>
+                                    <td><span t-field="o.peak_confirmed_deposit_at"/></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <p class="mt-3" t-if="o.peak_toll_note_snapshot">
+                            <strong>Ghi chú cầu đường / BOT:</strong>
+                            <span t-field="o.peak_toll_note_snapshot"/>
+                        </p>
+                        <p class="mt-2 small text-muted">
+                            Chính sách hủy &amp; hoàn cọc: Trước &gt;= 7 ngày hoàn 100%;
+                            từ 48 giờ đến dưới 7 ngày hoàn 50%; dưới 48 giờ hoàn 0%.
+                        </p>
+                    </div>
+                </t>
+            </t>
+        </t>
+    </template>
+</odoo>

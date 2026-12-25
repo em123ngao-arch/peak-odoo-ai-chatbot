@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_crm_lead_form_peak_fleet" model="ir.ui.view">
+        <field name="name">crm.lead.form.peak.fleet</field>
+        <field name="model">crm.lead</field>
+        <field name="inherit_id" ref="crm.crm_lead_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//notebook" position="inside">
+                <page string="Fleet Booking" name="peak_fleet_booking">
+                    <group>
+                        <group string="Trip Request">
+                            <field name="peak_route_pricing_id" options="{'no_create': True}"/>
+                            <field name="peak_seat_class"/>
+                            <field name="peak_trip_type"/>
+                        </group>
+                        <group string="Schedule &amp; Route">
+                            <field name="peak_start_datetime"/>
+                            <field name="peak_end_datetime"/>
+                            <field name="peak_pickup_location"/>
+                            <field name="peak_dropoff_location"/>
+                        </group>
+                    </group>
+                </page>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_sale_order_form_peak_fleet" model="ir.ui.view">
+        <field name="name">sale.order.form.peak.fleet</field>
+        <field name="model">sale.order</field>
+        <field name="inherit_id" ref="sale.view_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//header" position="inside">
+                <button name="action_confirm_deposit"
+                        string="Confirm Deposit"
+                        type="object"
+                        class="btn-primary"
+                        groups="peak_fleet_ai.group_peak_fleet_sales,peak_fleet_ai.group_peak_fleet_manager"
+                        invisible="peak_deposit_state != 'unpaid' or not peak_seat_class"/>
+                <button name="action_cancel_deposit"
+                        string="Cancel &amp; Refund Deposit"
+                        type="object"
+                        confirm="Cancel this deposited booking and release the quota slot?"
+                        groups="peak_fleet_ai.group_peak_fleet_sales,peak_fleet_ai.group_peak_fleet_manager"
+                        invisible="peak_deposit_state != 'deposited'"/>
+                <button name="action_print_booking_confirmation"
+                        string="Print Booking PDF"
+                        type="object"
+                        invisible="peak_deposit_state == 'unpaid'"/>
+            </xpath>
+            <xpath expr="//notebook" position="inside">
+                <page string="Fleet Booking &amp; Deposit" name="peak_fleet_deposit">
+                    <group>
+                        <group string="Trip Request">
+                            <field name="peak_route_pricing_id"
+                                   readonly="peak_deposit_state != 'unpaid'"
+                                   options="{'no_create': True}"/>
+                            <field name="peak_seat_class"
+                                   readonly="peak_deposit_state != 'unpaid'"/>
+                            <field name="peak_trip_type"
+                                   readonly="peak_deposit_state != 'unpaid'"/>
+                            <field name="peak_start_datetime"
+                                   readonly="peak_deposit_state != 'unpaid'"/>
+                            <field name="peak_end_datetime"
+                                   readonly="peak_deposit_state != 'unpaid'"/>
+                            <field name="peak_pickup_location"
+                                   readonly="peak_deposit_state != 'unpaid'"/>
+                            <field name="peak_dropoff_location"
+                                   readonly="peak_deposit_state != 'unpaid'"/>
+                        </group>
+                        <group string="Deposit &amp; Trip Status">
+                            <field name="peak_deposit_state" widget="badge"/>
+                            <field name="peak_deposit_amount"
+                                   readonly="peak_deposit_state != 'unpaid'"/>
+                            <field name="peak_confirmed_deposit_at"/>
+                            <field name="peak_trip_id"/>
+                            <field name="peak_refund_amount"
+                                   invisible="peak_deposit_state != 'cancelled'"/>
+                            <field name="peak_cancel_reason"
+                                   invisible="peak_deposit_state == 'unpaid'"/>
+                        </group>
+                    </group>
+                    <group string="Pricing Snapshot (BR-15)">
+                        <group>
+                            <field name="peak_route_code_snapshot" readonly="1"/>
+                            <field name="peak_route_name_snapshot" readonly="1"/>
+                            <field name="peak_seat_capacity_snapshot" readonly="1"/>
+                            <field name="peak_base_price_snapshot" readonly="1"/>
+                            <field name="peak_deposit_percent_snapshot" readonly="1"/>
+                            <field name="peak_pricing_snapshot_at" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="peak_included_km_snapshot" readonly="1"/>
+                            <field name="peak_included_hours_snapshot" readonly="1"/>
+                            <field name="peak_extra_km_price_snapshot" readonly="1"/>
+                            <field name="peak_extra_hour_price_snapshot" readonly="1"/>
+                            <field name="peak_holiday_rate_snapshot" readonly="1"/>
+                            <field name="peak_night_rate_snapshot" readonly="1"/>
+                        </group>
+                    </group>
+                    <group>
+                        <field name="peak_toll_note_snapshot" readonly="1"/>
+                    </group>
+                    <div class="alert alert-info mb-0" role="status">
+                        <strong>Cancellation &amp; Refund Policy (FR-04):</strong>
+                        &gt;= 7 days before departure: <strong>100%</strong> refund ·
+                        48h to &lt; 7 days: <strong>50%</strong> refund ·
+                        &lt; 48h: <strong>0%</strong> refund (quota slot is released immediately on cancellation).
+                    </div>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>

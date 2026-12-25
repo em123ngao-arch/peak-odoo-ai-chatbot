@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <record id="mail_template_deposit_confirmed" model="mail.template">
+        <field name="name">PEAK: Deposit Confirmation</field>
+        <field name="model_id" ref="sale.model_sale_order"/>
+        <field name="subject">Xác nhận đặt cọc chuyến xe {{ object.name }}</field>
+        <field name="email_to">{{ object.partner_id.email or '' }}</field>
+        <field name="report_template_ids" eval="[(4, ref('peak_fleet_ai.action_report_trip_dispatch'))]"/>
+        <field name="body_html" type="html">
+            <div>
+                <p>Chào <t t-out="object.partner_id.name or 'Quý khách'"/>,</p>
+                <p>
+                    PEAK Fleet xác nhận đã nhận tiền cọc cho đơn đặt xe
+                    <strong><t t-out="object.name"/></strong>.
+                </p>
+                <ul>
+                    <li>Mã chuyến: <strong><t t-out="object.peak_trip_id.name or ''"/></strong></li>
+                    <li>Tuyến: <t t-out="object.peak_route_name_snapshot or ''"/></li>
+                    <li>Hạng xe: <t t-out="object.peak_seat_capacity_snapshot or object.peak_seat_class or ''"/> chỗ</li>
+                    <li>Giờ đón: <t t-out="object.peak_start_datetime or ''"/></li>
+                    <li>Tiền cọc: <strong><t t-out="'{:,.0f}'.format(object.peak_deposit_amount)"/> <t t-out="object.currency_id.name or ''"/></strong></li>
+                </ul>
+                <p>Phiếu xác nhận đặt xe (PDF) được đính kèm theo email này.</p>
+                <p>
+                    <strong>Chính sách hủy &amp; hoàn cọc:</strong>
+                    Trước &gt;= 7 ngày hoàn 100%; từ 48 giờ đến dưới 7 ngày hoàn 50%; dưới 48 giờ hoàn 0%.
+                </p>
+                <p>Trân trọng,<br/>PEAK Fleet &amp; Transport AI</p>
+            </div>
+        </field>
+    </record>
+</odoo>
