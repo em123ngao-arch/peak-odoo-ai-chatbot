@@ -19,6 +19,9 @@ venv/
 filestore/
 sessions/
 
+# Local real-image test fixtures
+img_test/
+
 # IDE & OS
 .vscode/
 .idea/

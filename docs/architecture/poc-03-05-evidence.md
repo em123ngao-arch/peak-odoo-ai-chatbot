@@ -1,6 +1,6 @@
 # Báo cáo Kiểm chứng `Smoke Test`, `POC-03` (Vision) & `POC-05` (`gemini-3.5-flash-lite`)
 
-- **Ngày kiểm chứng:** `21/12/2026`
+- **Ngày kiểm chứng:** `21/12/2026` *(bổ sung kiểm chứng ảnh thật `POC-03`, `POC-05` & `8/8` mock tests ngày `24/12/2026` trên nhánh `feat/PEAK-14_real-vision-cli`)*
 - **Model kiểm chứng thực tế:** `gemini-3.5-flash-lite` qua endpoint `generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent`
 - **Mã nguồn dịch vụ:** [gemini_client.py](../../odoo_addons/peak_fleet_ai/services/gemini_client.py) · **Mock tests:** [test_gemini_client_mock.py](../../odoo_addons/peak_fleet_ai/tests/test_gemini_client_mock.py) · **Benchmark script:** [run_poc_03_05.py](../../odoo_addons/peak_fleet_ai/scripts/run_poc_03_05.py)
 
@@ -60,3 +60,49 @@
 | 8 | `08_dark_odo.png` *(mờ + tối)* | `odometer_km: null, total_amount: null` | `low` | `3315 ms` |
 | 9 | `09_dark_fuel.png` *(mờ + tối)* | `odometer_km: null, total_amount: null` | `low` | `3589 ms` |
 | 10 | `10_unreadable.png` *(không đọc được)* | `odometer_km: null, total_amount: null` | `low` | `2957 ms` |
+
+---
+
+## 4. Kiểm chứng Bổ sung trên Ảnh Thật & Re-run `POC-05` (`24/12/2026`, nhánh `feat/PEAK-14_real-vision-cli`)
+
+### 4.1. Mock Unit Tests Offline (`0` token)
+```powershell
+python -B odoo_addons/peak_fleet_ai/tests/test_gemini_client_mock.py -v
+```
+- Kết quả: **`Ran 8 tests in 0.005s` — `OK`** (`MOCK_EXIT=0`; chủ task tự chạy tay trước đó: `8/8 OK` trong `0.020s`).
+- *Ghi chú trung thực:* `test_04` tên ghi `400_401` nhưng thân hàm hiện mới mock `Timeout` + HTTP `400 API_KEY_INVALID` (chưa mock HTTP `401`); `test_05` chưa assert `mock_post.call_count == 2`.
+
+### 4.2. Live `POC-05` (`--poc05 --no-prompt` & `--smoke --no-prompt`)
+- **`--poc05 --no-prompt` (`POC05_EXIT=0`):**
+  - `Turn 1`: `ok = true`, `turn1_has_thought_signature = true`, `get_route_price(route_code="HCM-VT", seat_class=16)`, latency **`738 ms`**.
+  - `Turn 2`: `ok = true`, latency **`1312 ms`**, reply: *"Giá thuê xe 16 chỗ tuyến HCM đi Vũng Tàu là **3.200.000 VNĐ** (đã bao gồm 220 km)."*
+  - **Fault injection (key giả):** `ok = false`, `fallback = true`, `error_code = "AUTH_ERROR"`, `status_code = 400`, latency **`836 ms`**, log che key `***0000`.
+- **`--smoke --no-prompt` riêng cùng buổi (`SMOKE_EXIT=0`):** `Turn 1` `1153 ms` (`thoughtSignature = true`), `Turn 2` `3029 ms`.
+- *Lưu ý:* `DEMO_TOOLS` dùng giá mẫu cứng (`3.200.000 VNĐ`); nối ORM database Odoo thật thuộc phạm vi `PEAK-16` (Sprint 2).
+
+### 4.3. Live `POC-03` trên `9` Ảnh Chụp Thật (`img_test/`, gitignored local)
+```powershell
+python -B odoo_addons/peak_fleet_ai/scripts/run_poc_03_05.py --vision-dir img_test --no-prompt
+```
+- Kết quả batch (`VISION_EXIT=0`, `time.sleep(2.0)` giữa các ảnh, `0` lỗi `429`): **`min = 1389 ms | avg = 3878 ms | max = 7108 ms`** (tất cả `< timeout 15s`).
+- Chủ task tự tay chạy trước đó `2` ảnh lẻ: `bill-cay-xăng.jpg` (`null/low`, `9374 ms`) và `bill_chuan.png` (`600000`, `high`, `7650 ms`).
+
+| # | File trong `img_test/` | Odometer | Tổng tiền (VND) | `confidence` | Latency | Ghi nhận đối chiếu trực quan |
+| :-: | :--- | :---: | :---: | :---: | :---: | :--- |
+| 1 | `bill-cay-xăng.jpg` | `-` | `-` | `low` | `6140 ms` | Màn hình LED cột bơm xăng có bóng chấm mờ (`22 KB`); prompt chưa hỗ trợ LED nên không bịa số |
+| 2 | `bill-chuptay.webp` | `-` | `1316400` | `high` | `5797 ms` | Khớp hóa đơn `1.316.400đ` (`1.196.727 + 119.673`) |
+| 3 | `bill-mo.jpg` | `-` | `35056.0` | `high` | `7108 ms` | Khớp hóa đơn nhỏ/hơi mờ (`35.056đ`) |
+| 4 | `bill_chuan.png` | `-` | `600000.0` | `high` | `1814 ms` | Khớp hóa đơn Petrolimex (`545.455 + 54.545 = 600.000đ`) |
+| 5 | `download.webp` | `120629` | `-` | `high` | `1662 ms` | Khớp (`PASS`) |
+| 6 | `mo.webp` | `-` | `-` | `low` | `5345 ms` | Mờ, không bịa số (`PASS`) |
+| 7 | `odo-ro1.jpg` | `349999` | `-` | `high` | `1389 ms` | Khớp, bỏ qua trip `593.5` |
+| 8 | `odo-ro2.jpg` | `115040` | `-` | `high` | `1923 ms` | Khớp lần này *(ghi nhận trung thực: trước đó cùng ảnh từng đọc thành `1150406` khi gộp bánh xe thập phân trắng)* |
+| 9 | `wase.jpg` | `2570` | `-` | `high` | `3731 ms` | Khớp (`2570.3 km`; lần trước đo `10931 ms`) |
+
+- *Bổ sung lượt chạy lại cùng ngày sau khi đồng bộ `img_test/expected.json` cho đủ `9` ảnh:* **`Total: 9 | PASS: 8 | FAIL: 1 | CHECK: 0`** (`VISION_EXIT=1`, `min = 1744 ms | avg = 3652 ms | max = 6174 ms`). Ảnh `FAIL` duy nhất là **`odo-ro2.jpg`** (lần này trả `null/low`, khác với `115040/high` ở lượt trước và `1150406/high` trước đó — xác thực rõ tính dao động thực tế trên đồng hồ bụi bị kim che một phần & bánh xe thập phân trắng).
+
+### 4.4. Hạn chế Trung thực & Hướng Xử lý cho Sprint 2–3
+- Bộ ảnh thật mới có **`9/10`** ảnh; ảnh mẫu công-tơ-mét rõ web dùng đơn vị `MPH` (trừ `wase.jpg` là `km/h` thật tại VN).
+- Kết quả Vision có thể dao động giữa các lần chạy (điển hình `odo-ro2.jpg`: `1150406` vs `115040`) vì chưa đặt `temperature = 0` và prompt chưa cảnh báo rõ bánh xe thập phân khác màu bên phải / màn hình LED cột bơm xăng → **bắt buộc giữ bước tài xế xác nhận/sửa tay 1 chạm trong `PEAK-20`**.
+- `VISION_OCR_SCHEMA` hiện chỉ gồm `odometer_km`, `total_amount`, `confidence` (chưa tách `receipt_type` xăng vs BOT hay số lít cho bài toán cảnh báo hao xăng `PEAK-22`).
+- `extract_vision_json` mới kiểm tra `isinstance(parsed, dict)`, chưa kiểm tra kiểu từng cột bằng Python.
