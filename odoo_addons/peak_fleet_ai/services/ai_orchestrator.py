@@ -220,6 +220,74 @@ def _extract_tool_side_effects(tool_name, tool_result, state):
             state["sentiment"] = tool_result["sentiment"]
 
 
+def _trigger_fallback_handover(
+    env,
+    session,
+    error_code,
+    user_text,
+    tool_events,
+    new_messages,
+    side_effects,
+    persist=True,
+):
+    """Build safe fallback response (no HTTP 500) and notify Sales via Handover."""
+    _logger.warning(
+        "Booking AI orchestrator fallback triggered: error_code=%s",
+        error_code,
+    )
+    if not side_effects["handover"]:
+        try:
+            handover_res = ai_tools_booking.escalate_to_human(
+                env,
+                sentiment="urgent",
+                summary=f"AI fallback ({error_code}) khi khách nhắn: {user_text[:200]}",
+                reason=f"ai_fallback:{error_code}",
+                session=session,
+            )
+            if isinstance(handover_res, dict) and handover_res.get("ok"):
+                side_effects["handover"] = True
+                tool_events.append(
+                    {
+                        "name": "escalate_to_human",
+                        "args": {"reason": f"ai_fallback:{error_code}"},
+                        "result": handover_res,
+                    }
+                )
+        except Exception as err:
+            _logger.warning(
+                "Could not run fallback handover escalation: %s",
+                err.__class__.__name__,
+            )
+
+    new_messages.append(
+        {
+            "role": "model",
+            "content": FALLBACK_USER_MESSAGE,
+            "model_parts_json": None,
+        }
+    )
+    if persist:
+        _persist_messages_to_session(env, session, new_messages)
+    _sync_session_booking_links(session, side_effects)
+    return {
+        "ok": False,
+        "fallback": True,
+        "reply": FALLBACK_USER_MESSAGE,
+        "text": FALLBACK_USER_MESSAGE,
+        "handover": True,
+        "escalate": True,
+        "escalate_reason": f"AI fallback ({error_code})",
+        "sentiment": "negative",
+        "model_parts": [],
+        "tool_calls": tool_events,
+        "tool_events": tool_events,
+        "new_messages": new_messages,
+        "draft_lead_id": side_effects["draft_lead_id"],
+        "draft_order_id": side_effects["draft_order_id"],
+        "error_code": error_code,
+    }
+
+
 def handle_user_message(
     env,
     session=None,
@@ -329,46 +397,43 @@ def handle_user_message(
     active_instruction = system_instruction or BOOKING_SYSTEM_INSTRUCTION
 
     for _round in range(max(1, int(max_rounds))):
-        res = gemini_client.generate_chat_with_tools(
-            contents=contents,
-            tools=tools_payload,
-            system_instruction=active_instruction,
-            env=env,
-        )
-
-        if not res.get("ok"):
-            error_code = res.get("error_code") or "AI_ERROR"
+        try:
+            res = gemini_client.generate_chat_with_tools(
+                contents=contents,
+                tools=tools_payload,
+                system_instruction=active_instruction,
+                env=env,
+            )
+        except Exception as err:
             _logger.warning(
-                "Booking AI orchestrator fallback triggered: error_code=%s",
+                "Unexpected exception calling Gemini client: %s",
+                err.__class__.__name__,
+            )
+            return _trigger_fallback_handover(
+                env,
+                session,
+                "CLIENT_EXCEPTION",
+                cleaned_text,
+                tool_events,
+                new_messages,
+                side_effects,
+                persist=persist,
+            )
+
+        if not isinstance(res, dict) or not res.get("ok"):
+            error_code = (
+                res.get("error_code") if isinstance(res, dict) else "INVALID_RESPONSE"
+            ) or "AI_ERROR"
+            return _trigger_fallback_handover(
+                env,
+                session,
                 error_code,
+                cleaned_text,
+                tool_events,
+                new_messages,
+                side_effects,
+                persist=persist,
             )
-            new_messages.append(
-                {
-                    "role": "model",
-                    "content": FALLBACK_USER_MESSAGE,
-                    "model_parts_json": None,
-                }
-            )
-            if persist:
-                _persist_messages_to_session(env, session, new_messages)
-            _sync_session_booking_links(session, side_effects)
-            return {
-                "ok": False,
-                "fallback": True,
-                "reply": FALLBACK_USER_MESSAGE,
-                "text": FALLBACK_USER_MESSAGE,
-                "handover": True,
-                "escalate": True,
-                "escalate_reason": f"AI fallback ({error_code})",
-                "sentiment": None,
-                "model_parts": [],
-                "tool_calls": tool_events,
-                "tool_events": tool_events,
-                "new_messages": new_messages,
-                "draft_lead_id": side_effects["draft_lead_id"],
-                "draft_order_id": side_effects["draft_order_id"],
-                "error_code": error_code,
-            }
 
         model_parts = res.get("model_parts") or []
         model_parts_json = json.dumps(model_parts, ensure_ascii=False)
@@ -440,34 +505,16 @@ def handle_user_message(
             }
         )
 
-    _logger.warning("Booking AI orchestrator reached max_rounds=%s without final text", max_rounds)
-    new_messages.append(
-        {
-            "role": "model",
-            "content": FALLBACK_USER_MESSAGE,
-            "model_parts_json": None,
-        }
+    return _trigger_fallback_handover(
+        env,
+        session,
+        "MAX_TOOL_ROUNDS",
+        cleaned_text,
+        tool_events,
+        new_messages,
+        side_effects,
+        persist=persist,
     )
-    if persist:
-        _persist_messages_to_session(env, session, new_messages)
-    _sync_session_booking_links(session, side_effects)
-    return {
-        "ok": False,
-        "fallback": True,
-        "reply": FALLBACK_USER_MESSAGE,
-        "text": FALLBACK_USER_MESSAGE,
-        "handover": True,
-        "escalate": True,
-        "escalate_reason": "AI fallback (MAX_TOOL_ROUNDS)",
-        "sentiment": None,
-        "model_parts": [],
-        "tool_calls": tool_events,
-        "tool_events": tool_events,
-        "new_messages": new_messages,
-        "draft_lead_id": side_effects["draft_lead_id"],
-        "draft_order_id": side_effects["draft_order_id"],
-        "error_code": "MAX_TOOL_ROUNDS",
-    }
 
 
 def handle_chat_message(

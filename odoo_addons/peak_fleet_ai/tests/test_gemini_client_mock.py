@@ -158,6 +158,21 @@ class TestGeminiClientMock(BaseTestCase):
         self.assertNotIn("test-secret-key-9876", joined_logs)
         self.assertIn("***9876", joined_logs)
 
+        mock_resp_401 = MagicMock()
+        mock_resp_401.status_code = 401
+        mock_post.return_value = mock_resp_401
+        with self.assertLogs(gemini_client._logger, level="WARNING") as cm_401:
+            res_auth_401 = gemini_client.generate_chat_with_tools(
+                contents=[{"role": "user", "parts": [{"text": "hi"}]}]
+            )
+        self.assertFalse(res_auth_401["ok"])
+        self.assertTrue(res_auth_401["fallback"])
+        self.assertEqual(res_auth_401["error_code"], "AUTH_ERROR")
+        self.assertEqual(res_auth_401["status_code"], 401)
+        joined_401 = "\n".join(cm_401.output)
+        self.assertNotIn("test-secret-key-9876", joined_401)
+        self.assertIn("***9876", joined_401)
+
     @patch("time.sleep", return_value=None)
     @patch("requests.post")
     def test_05_rate_limit_429_fallback(self, mock_post, _mock_sleep):
@@ -171,6 +186,7 @@ class TestGeminiClientMock(BaseTestCase):
         self.assertFalse(res["ok"])
         self.assertTrue(res["fallback"])
         self.assertEqual(res["error_code"], "RATE_LIMIT")
+        self.assertEqual(mock_post.call_count, 2)
 
     @patch("time.sleep", return_value=None)
     @patch("requests.post")
@@ -291,6 +307,32 @@ class TestGeminiClientMock(BaseTestCase):
         self.assertIsNone(res["parsed"]["odometer_km"])
         self.assertIsNone(res["parsed"]["total_amount"])
         self.assertEqual(res["parsed"]["confidence"], "low")
+
+    def test_09_resolve_config_supports_odoo20_get_str(self):
+        class _FakeOdoo20Icp:
+            def sudo(self):
+                return self
+
+            def get_str(self, key, default=""):
+                mapping = {
+                    "peak_fleet_ai.gemini_api_key": "icp-secret-1234",
+                    "peak_fleet_ai.gemini_model": "gemini-3.5-flash-lite",
+                }
+                return mapping.get(key, default)
+
+        old_key = os.environ.pop("AI_API_KEY", None)
+        old_model = os.environ.pop("AI_MODEL", None)
+        try:
+            model, api_key = gemini_client._resolve_config(
+                env={"ir.config_parameter": _FakeOdoo20Icp()}
+            )
+            self.assertEqual(model, "gemini-3.5-flash-lite")
+            self.assertEqual(api_key, "icp-secret-1234")
+        finally:
+            if old_key is not None:
+                os.environ["AI_API_KEY"] = old_key
+            if old_model is not None:
+                os.environ["AI_MODEL"] = old_model
 
 
 if __name__ == "__main__":
