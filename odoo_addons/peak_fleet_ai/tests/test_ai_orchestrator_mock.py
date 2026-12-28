@@ -287,3 +287,154 @@ class TestAIOrchestratorMock(TransactionCase):
         self.assertTrue(res_paused["ok"])
         self.assertTrue(res_paused["handover"])
         self.assertEqual(mock_gen.call_count, 0)
+
+    def _create_isolated_fleet_setup(self, seat_class="29"):
+        """Create isolated vehicle & driver fixtures on a clean seat class for availability tests."""
+        brand = self.env["fleet.vehicle.model.brand"].create({"name": "PEAK16 Avail Brand"})
+        model = self.env["fleet.vehicle.model"].create({
+            "name": "PEAK16 Avail Bus",
+            "brand_id": brand.id,
+        })
+        driver = self.env["hr.employee"].create({
+            "name": "PEAK16 Avail Driver",
+            "tz": "Asia/Saigon",
+        })
+        vehicle = self.env["fleet.vehicle"].create({
+            "model_id": model.id,
+            "license_plate": "51B-999.40",
+            "peak_seat_class": seat_class,
+            "driver_employee_id": driver.id,
+        })
+        secret_customer = self.env["res.partner"].create({
+            "name": "Secret VIP Customer PII",
+            "phone": "0988777666",
+        })
+        return vehicle, driver, secret_customer
+
+    def test_06_check_vehicle_availability_quota_and_states(self):
+        # Use seat class '45' and archive any pre-existing 45-seat vehicles in tx for exact count
+        self.env["fleet.vehicle"].search([("peak_seat_class", "=", "45")]).write({"active": False})
+        vehicle, driver, customer = self._create_isolated_fleet_setup(seat_class="45")
+
+        # 1 operational vehicle, 0 trips -> available_count == 1
+        res_free = ai_tools_booking.check_vehicle_availability(
+            self.env,
+            seat_type="45",
+            start_dt="2027-02-10 08:00",
+            end_dt="2027-02-10 14:00",
+        )
+        self.assertTrue(res_free["ok"])
+        self.assertTrue(res_free["available"])
+        self.assertEqual(res_free["total_vehicles"], 1)
+        self.assertEqual(res_free["occupied_slots"], 0)
+        self.assertEqual(res_free["available_count"], 1)
+
+        # Create waiting_dispatch trip (occupies quota matching PEAK-17 QUOTA_ACTIVE_STATES)
+        trip_wait = self.env["fleet.trip"].create({
+            "partner_id": customer.id,
+            "seat_capacity_snapshot": "45",
+            "start_datetime": "2027-02-10 02:00:00",  # 09:00 VN
+            "end_datetime": "2027-02-10 06:00:00",    # 13:00 VN
+            "state": "waiting_dispatch",
+        })
+        res_busy = ai_tools_booking.check_vehicle_availability(
+            self.env,
+            seat_type="45",
+            start_dt="2027-02-10 08:00",
+            end_dt="2027-02-10 14:00",
+        )
+        self.assertTrue(res_busy["ok"])
+        self.assertFalse(res_busy["available"])
+        self.assertEqual(res_busy["occupied_slots"], 1)
+        self.assertEqual(res_busy["available_count"], 0)
+
+        # Outbound partner trip does NOT consume internal fleet quota
+        trip_wait.write({"referral_mode": "outbound_partner"})
+        res_outbound = ai_tools_booking.check_vehicle_availability(
+            self.env,
+            seat_type="45",
+            start_dt="2027-02-10 08:00",
+            end_dt="2027-02-10 14:00",
+        )
+        self.assertTrue(res_outbound["available"])
+        self.assertEqual(res_outbound["available_count"], 1)
+
+        # Confirm real internal trip & verify PII is never leaked
+        trip_wait.write({
+            "referral_mode": "direct",
+            "vehicle_id": vehicle.id,
+            "driver_employee_id": driver.id,
+            "state": "confirmed",
+        })
+        res_pii = ai_tools_booking.check_vehicle_availability(
+            self.env,
+            seat_type="45",
+            start_dt="2027-02-10 08:00",
+            end_dt="2027-02-10 14:00",
+        )
+        serialized = json.dumps(res_pii, ensure_ascii=False)
+        self.assertNotIn("Secret VIP Customer PII", serialized)
+        self.assertNotIn("0988777666", serialized)
+        self.assertNotIn("51B-999.40", serialized)
+
+    def test_07_check_vehicle_availability_buffer_60m_and_overnight(self):
+        self.env["fleet.vehicle"].search([("peak_seat_class", "=", "29")]).write({"active": False})
+        vehicle, driver, customer = self._create_isolated_fleet_setup(seat_class="29")
+
+        # Existing trip: 2027-02-12 08:00 VN -> 2027-02-13 10:00 VN (overnight)
+        # In UTC: 2027-02-12 01:00:00 -> 2027-02-13 03:00:00
+        self.env["fleet.trip"].create({
+            "partner_id": customer.id,
+            "vehicle_id": vehicle.id,
+            "driver_employee_id": driver.id,
+            "seat_capacity_snapshot": "29",
+            "start_datetime": "2027-02-12 01:00:00",
+            "end_datetime": "2027-02-13 03:00:00",
+            "state": "confirmed",
+        })
+
+        # 30 minutes after end (10:30 VN) -> blocked by 60-min turnaround buffer
+        res_30m = ai_tools_booking.check_vehicle_availability(
+            self.env,
+            seat_type="29",
+            start_dt="2027-02-13 10:30",
+            end_dt="2027-02-13 15:00",
+        )
+        self.assertFalse(res_30m["available"])
+        self.assertEqual(res_30m["occupied_slots"], 1)
+
+        # Exactly 60 minutes after end (11:00 VN) -> allowed
+        res_60m = ai_tools_booking.check_vehicle_availability(
+            self.env,
+            seat_type="29",
+            start_dt="2027-02-13 11:00",
+            end_dt="2027-02-13 15:00",
+        )
+        self.assertTrue(res_60m["available"])
+        self.assertEqual(res_60m["available_count"], 1)
+
+        # Overnight overlap at 22:00 VN on 12/02 -> blocked
+        res_night = ai_tools_booking.check_vehicle_availability(
+            self.env,
+            seat_type="29",
+            start_dt="2027-02-12 22:00",
+            end_dt="2027-02-13 06:00",
+        )
+        self.assertFalse(res_night["available"])
+
+    def test_08_check_vehicle_availability_rejects_invalid_dates(self):
+        res_reversed = ai_tools_booking.check_vehicle_availability(
+            self.env,
+            seat_type="7",
+            start_dt="2027-02-15 15:00",
+            end_dt="2027-02-15 10:00",
+        )
+        self.assertFalse(res_reversed["ok"])
+
+        res_bad_fmt = ai_tools_booking.check_vehicle_availability(
+            self.env,
+            seat_type="7",
+            start_dt="not-a-date",
+            end_dt="2027-02-15 10:00",
+        )
+        self.assertFalse(res_bad_fmt["ok"])

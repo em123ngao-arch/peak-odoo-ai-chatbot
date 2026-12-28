@@ -227,6 +227,114 @@ def get_route_price(
     }
 
 
+def _get_turnaround_buffer_minutes(env):
+    return env["fleet.trip"].sudo()._get_turnaround_buffer_minutes()
+
+
+def _get_maintenance_blocked_vehicle_ids(env, vehicles):
+    """Return set of vehicle IDs currently blocked due to maintenance."""
+    blocked = set()
+    if not vehicles:
+        return blocked
+    if "peak_maintenance_locked" in vehicles._fields:
+        blocked.update(vehicles.filtered("peak_maintenance_locked").ids)
+    if "maintenance.request" in env:
+        Maintenance = env["maintenance.request"].sudo()
+        if "vehicle_id" in Maintenance._fields:
+            open_reqs = Maintenance.search([
+                ("vehicle_id", "in", vehicles.ids),
+            ]).filtered(
+                lambda req: not req.close_date
+                and not (req.stage_id and req.stage_id.fold)
+            )
+            blocked.update(open_reqs.mapped("vehicle_id").ids)
+    return blocked
+
+
+def check_vehicle_availability(
+    env,
+    seat_type,
+    start_dt,
+    end_dt,
+    trip_type="round_trip",
+    route_code=None,
+):
+    """Check real available vehicle quota for seat_type in [start_dt, end_dt + buffer].
+
+    Returns anonymized counts only (no customer PII or internal trip records).
+    """
+    seat_class = normalize_seat_class(seat_type)
+    if not seat_class:
+        return {
+            "ok": False,
+            "error": (
+                "Invalid seat_type. Supported vehicle classes: "
+                + ", ".join(VALID_SEAT_CLASSES)
+            ),
+        }
+
+    try:
+        req_start_utc = parse_local_dt_to_utc_naive(start_dt)
+        req_end_utc = parse_local_dt_to_utc_naive(end_dt)
+    except ValueError as err:
+        return {"ok": False, "error": str(err)}
+
+    if req_end_utc <= req_start_utc:
+        return {
+            "ok": False,
+            "error": "end_dt must be strictly after start_dt.",
+        }
+
+    Vehicle = env["fleet.vehicle"].sudo()
+    all_class_vehicles = Vehicle.search([
+        ("active", "=", True),
+        ("peak_seat_class", "=", seat_class),
+    ])
+    blocked_ids = _get_maintenance_blocked_vehicle_ids(env, all_class_vehicles)
+    operational_vehicles = all_class_vehicles.filtered(lambda v: v.id not in blocked_ids)
+    total_vehicles = len(operational_vehicles)
+
+    buffer_minutes = _get_turnaround_buffer_minutes(env)
+    buffer_delta = timedelta(minutes=buffer_minutes)
+    req_end_buf = req_end_utc + buffer_delta
+
+    Trip = env["fleet.trip"].sudo()
+    candidates = Trip.search([
+        ("state", "in", QUOTA_ACTIVE_STATES),
+        ("referral_mode", "!=", "outbound_partner"),
+        ("start_datetime", "<", req_end_buf),
+        ("end_datetime", ">", req_start_utc - buffer_delta),
+    ])
+
+    occupied_slots = 0
+    for trip in candidates:
+        trip_seat = trip.seat_capacity_snapshot or (
+            trip.vehicle_id.peak_seat_class if trip.vehicle_id else False
+        )
+        if trip_seat != seat_class:
+            continue
+        other_start = trip.start_datetime
+        other_end_buf = trip.end_datetime + buffer_delta
+        if other_start < req_end_buf and other_end_buf > req_start_utc:
+            occupied_slots += 1
+
+    available_count = max(0, total_vehicles - occupied_slots)
+    return {
+        "ok": True,
+        "seat_class": seat_class,
+        "trip_type": trip_type or "round_trip",
+        "route_code": (route_code or "").strip(),
+        "total_vehicles": total_vehicles,
+        "maintenance_locked_count": len(blocked_ids),
+        "occupied_slots": occupied_slots,
+        "available_count": available_count,
+        "available": available_count > 0,
+        "turnaround_buffer_minutes": buffer_minutes,
+        "empty_return_matches": [],
+        "has_empty_return_option": False,
+    }
+
+
 BOOKING_TOOL_DECLARATIONS = [
     {
         "name": "get_route_price",
@@ -262,6 +370,42 @@ BOOKING_TOOL_DECLARATIONS = [
             "required": ["route_code", "seat_type"],
         },
     },
+    {
+        "name": "check_vehicle_availability",
+        "description": (
+            "Check real-time available vehicle count for a seat class (4/7/16/29/45) "
+            "during [start_dt, end_dt] in Odoo, accounting for active trips, "
+            "60-minute turnaround buffer, and vehicles under maintenance."
+        ),
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "seat_type": {
+                    "type": "STRING",
+                    "enum": list(VALID_SEAT_CLASSES),
+                    "description": "Requested vehicle seat class: 4, 7, 16, 29, or 45.",
+                },
+                "start_dt": {
+                    "type": "STRING",
+                    "description": "Trip start datetime in VN time (ISO e.g. '2027-01-02 06:00').",
+                },
+                "end_dt": {
+                    "type": "STRING",
+                    "description": "Trip end datetime in VN time (ISO e.g. '2027-01-03 18:00').",
+                },
+                "trip_type": {
+                    "type": "STRING",
+                    "enum": ["one_way", "round_trip"],
+                    "description": "Whether the trip is one_way or round_trip.",
+                },
+                "route_code": {
+                    "type": "STRING",
+                    "description": "Optional route code or destination name.",
+                },
+            },
+            "required": ["seat_type", "start_dt", "end_dt"],
+        },
+    },
 ]
 
 TOOL_HANDLERS = {
@@ -271,6 +415,14 @@ TOOL_HANDLERS = {
         seat_type=args.get("seat_type"),
         is_holiday_or_weekend=bool(args.get("is_holiday_or_weekend", False)),
         is_night=bool(args.get("is_night", False)),
+    ),
+    "check_vehicle_availability": lambda env, args, session=None: check_vehicle_availability(
+        env,
+        seat_type=args.get("seat_type"),
+        start_dt=args.get("start_dt"),
+        end_dt=args.get("end_dt"),
+        trip_type=args.get("trip_type") or "round_trip",
+        route_code=args.get("route_code"),
     ),
 }
 
