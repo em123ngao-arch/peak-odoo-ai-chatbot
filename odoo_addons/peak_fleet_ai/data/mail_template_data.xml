@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<odoo noupdate="1">
+<odoo>
     <record id="mail_template_deposit_confirmed" model="mail.template">
         <field name="name">PEAK: Deposit Confirmation</field>
         <field name="model_id" ref="sale.model_sale_order"/>
         <field name="subject">Xác nhận đặt cọc chuyến xe {{ object.name }}</field>
         <field name="email_to">{{ object.partner_id.email or '' }}</field>
-        <field name="report_template_ids" eval="[(4, ref('peak_fleet_ai.action_report_trip_dispatch'))]"/>
+        <field name="report_template_ids" eval="[(6, 0, [ref('sale.action_report_saleorder')])]"/>
         <field name="body_html" type="html">
             <div>
                 <p>Chào <t t-out="object.partner_id.name or 'Quý khách'"/>,</p>
@@ -16,13 +16,42 @@
                 <ul>
                     <li>Mã chuyến: <strong><t t-out="object.peak_trip_id.name or ''"/></strong></li>
                     <li>Tuyến: <t t-out="object.peak_route_name_snapshot or ''"/></li>
-                    <li>Hạng xe: <t t-out="object.peak_seat_capacity_snapshot or object.peak_seat_class or ''"/> chỗ</li>
+                    <li>Hạng xe: <t t-out="object.peak_seat_class or object.peak_seat_capacity_snapshot or ''"/> chỗ</li>
                     <li>Giờ đón: <t t-out="object.peak_start_datetime or ''"/></li>
-                    <li>Tiền cọc: <strong><t t-out="'{:,.0f}'.format(object.peak_deposit_amount)"/> <t t-out="object.currency_id.name or ''"/></strong></li>
+                    <li>Điểm đón / trả: <t t-out="object.peak_pickup_location or ''"/> → <t t-out="object.peak_dropoff_location or ''"/></li>
+                    <li>Tiền cọc (<t t-out="object.peak_deposit_percent_snapshot or 30"/>%): <strong><t t-out="'{:,.0f}'.format(object.peak_deposit_amount)"/> <t t-out="object.currency_id.name or ''"/></strong></li>
                 </ul>
                 <p>Phiếu xác nhận đặt xe (PDF) được đính kèm theo email này.</p>
                 <p>
                     <strong>Chính sách hủy &amp; hoàn cọc:</strong>
+                    Trước &gt;= 7 ngày hoàn 100%; từ 48 giờ đến dưới 7 ngày hoàn 50%; dưới 48 giờ hoàn 0%.
+                </p>
+                <p>Trân trọng,<br/>PEAK Fleet &amp; Transport AI</p>
+            </div>
+        </field>
+    </record>
+
+    <record id="mail_template_deposit_cancelled" model="mail.template">
+        <field name="name">PEAK: Booking Cancellation &amp; Refund</field>
+        <field name="model_id" ref="sale.model_sale_order"/>
+        <field name="subject">Xác nhận hủy chuyến &amp; hoàn cọc {{ object.name }}</field>
+        <field name="email_to">{{ object.partner_id.email or '' }}</field>
+        <field name="report_template_ids" eval="[(6, 0, [ref('sale.action_report_saleorder')])]"/>
+        <field name="body_html" type="html">
+            <div>
+                <p>Chào <t t-out="object.partner_id.name or 'Quý khách'"/>,</p>
+                <p>
+                    PEAK Fleet xác nhận đơn đặt xe <strong><t t-out="object.name"/></strong>
+                    (chuyến <strong><t t-out="object.peak_trip_id.name or ''"/></strong>) đã được hủy và suất xe đã được giải phóng.
+                </p>
+                <ul>
+                    <li>Tuyến: <t t-out="object.peak_route_name_snapshot or ''"/></li>
+                    <li>Giờ khởi hành dự kiến: <t t-out="object.peak_start_datetime or ''"/></li>
+                    <li>Tiền cọc đã đóng: <t t-out="'{:,.0f}'.format(object.peak_deposit_amount)"/> <t t-out="object.currency_id.name or ''"/></li>
+                    <li>Số tiền hoàn cọc: <strong><t t-out="'{:,.0f}'.format(object.peak_refund_amount)"/> <t t-out="object.currency_id.name or ''"/></strong></li>
+                </ul>
+                <p>
+                    <strong>Quy tắc hoàn cọc áp dụng (BR-04):</strong>
                     Trước &gt;= 7 ngày hoàn 100%; từ 48 giờ đến dưới 7 ngày hoàn 50%; dưới 48 giờ hoàn 0%.
                 </p>
                 <p>Trân trọng,<br/>PEAK Fleet &amp; Transport AI</p>

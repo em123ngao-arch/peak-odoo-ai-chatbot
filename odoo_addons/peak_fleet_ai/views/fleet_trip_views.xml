@@ -93,6 +93,9 @@
                         <group string="Trip">
                             <field name="partner_id"/>
                             <field name="sale_order_id"/>
+                            <field name="route_pricing_id"
+                                   readonly="state not in ('draft', 'waiting_dispatch')"
+                                   options="{'no_create': True}"/>
                             <field name="start_datetime"/>
                             <field name="end_datetime"/>
                             <field name="pickup_location"/>
@@ -114,25 +117,25 @@
                         <page string="Pricing Snapshot">
                             <group>
                                 <group>
-                                    <field name="route_code_snapshot"/>
-                                    <field name="route_name_snapshot"/>
-                                    <field name="seat_capacity_snapshot"/>
+                                    <field name="route_code_snapshot" readonly="route_pricing_id or state not in ('draft', 'waiting_dispatch')"/>
+                                    <field name="route_name_snapshot" readonly="route_pricing_id or state not in ('draft', 'waiting_dispatch')"/>
+                                    <field name="seat_capacity_snapshot" readonly="route_pricing_id or state not in ('draft', 'waiting_dispatch')"/>
                                     <field name="pricing_snapshot_at"/>
                                 </group>
                                 <group>
-                                    <field name="currency_id"/>
-                                    <field name="base_price_snapshot"/>
-                                    <field name="deposit_percent_snapshot"/>
-                                    <field name="included_km_snapshot"/>
-                                    <field name="included_hours_snapshot"/>
+                                    <field name="currency_id" readonly="route_pricing_id or state not in ('draft', 'waiting_dispatch')"/>
+                                    <field name="base_price_snapshot" readonly="route_pricing_id or state not in ('draft', 'waiting_dispatch')"/>
+                                    <field name="deposit_percent_snapshot" readonly="route_pricing_id or state not in ('draft', 'waiting_dispatch')"/>
+                                    <field name="included_km_snapshot" readonly="route_pricing_id or state not in ('draft', 'waiting_dispatch')"/>
+                                    <field name="included_hours_snapshot" readonly="route_pricing_id or state not in ('draft', 'waiting_dispatch')"/>
                                 </group>
                             </group>
                             <group string="Additional Rates">
-                                <field name="extra_km_price_snapshot"/>
-                                <field name="extra_hour_price_snapshot"/>
-                                <field name="holiday_rate_snapshot"/>
-                                <field name="night_rate_snapshot"/>
-                                <field name="toll_note_snapshot"/>
+                                <field name="extra_km_price_snapshot" readonly="route_pricing_id or state not in ('draft', 'waiting_dispatch')"/>
+                                <field name="extra_hour_price_snapshot" readonly="route_pricing_id or state not in ('draft', 'waiting_dispatch')"/>
+                                <field name="holiday_rate_snapshot" readonly="route_pricing_id or state not in ('draft', 'waiting_dispatch')"/>
+                                <field name="night_rate_snapshot" readonly="route_pricing_id or state not in ('draft', 'waiting_dispatch')"/>
+                                <field name="toll_note_snapshot" readonly="route_pricing_id or state not in ('draft', 'waiting_dispatch')"/>
                             </group>
                         </page>
                         <page string="Settlement">

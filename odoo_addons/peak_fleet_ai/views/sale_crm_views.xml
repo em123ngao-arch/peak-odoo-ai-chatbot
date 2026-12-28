@@ -12,6 +12,8 @@
                             <field name="peak_route_pricing_id" options="{'no_create': True}"/>
                             <field name="peak_seat_class"/>
                             <field name="peak_trip_type"/>
+                            <field name="peak_is_holiday_or_weekend"/>
+                            <field name="peak_is_night"/>
                         </group>
                         <group string="Schedule &amp; Route">
                             <field name="peak_start_datetime"/>
@@ -37,6 +39,12 @@
                         class="btn-primary"
                         groups="peak_fleet_ai.group_peak_fleet_sales,peak_fleet_ai.group_peak_fleet_manager"
                         invisible="peak_deposit_state != 'unpaid' or not peak_seat_class"/>
+                <button name="action_switch_to_outbound_partner"
+                        string="Switch to Outbound Partner"
+                        type="object"
+                        confirm="Switch this deposited booking to Outbound Partner and release the internal fleet quota slot?"
+                        groups="peak_fleet_ai.group_peak_fleet_sales,peak_fleet_ai.group_peak_fleet_manager"
+                        invisible="peak_deposit_state != 'deposited' or peak_referral_mode == 'outbound_partner'"/>
                 <button name="action_cancel_deposit"
                         string="Cancel &amp; Refund Deposit"
                         type="object"
@@ -47,6 +55,15 @@
                         string="Print Booking PDF"
                         type="object"
                         invisible="peak_deposit_state == 'unpaid'"/>
+            </xpath>
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_view_peak_trip"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="fa-car"
+                        invisible="peak_trip_count == 0">
+                    <field name="peak_trip_count" widget="statinfo" string="Fleet Trip"/>
+                </button>
             </xpath>
             <xpath expr="//notebook" position="inside">
                 <page string="Fleet Booking &amp; Deposit" name="peak_fleet_deposit">
@@ -59,6 +76,10 @@
                                    readonly="peak_deposit_state != 'unpaid'"/>
                             <field name="peak_trip_type"
                                    readonly="peak_deposit_state != 'unpaid'"/>
+                            <field name="peak_is_holiday_or_weekend"
+                                   readonly="peak_deposit_state != 'unpaid'"/>
+                            <field name="peak_is_night"
+                                   readonly="peak_deposit_state != 'unpaid'"/>
                             <field name="peak_start_datetime"
                                    readonly="peak_deposit_state != 'unpaid'"/>
                             <field name="peak_end_datetime"
@@ -68,12 +89,22 @@
                             <field name="peak_dropoff_location"
                                    readonly="peak_deposit_state != 'unpaid'"/>
                         </group>
-                        <group string="Deposit &amp; Trip Status">
+                        <group string="Deposit, Source &amp; Trip Status">
                             <field name="peak_deposit_state" widget="badge"/>
+                            <field name="prepayment_percent" widget="percentage"
+                                   readonly="peak_deposit_state != 'unpaid'"/>
                             <field name="peak_deposit_amount"
                                    readonly="peak_deposit_state != 'unpaid'"/>
                             <field name="peak_confirmed_deposit_at"/>
                             <field name="peak_trip_id"/>
+                            <field name="peak_referral_mode"
+                                   readonly="peak_deposit_state != 'unpaid'"/>
+                            <field name="peak_referrer_id"
+                                   invisible="peak_referral_mode == 'direct'"
+                                   readonly="peak_deposit_state != 'unpaid'"/>
+                            <field name="peak_outbound_cost"
+                                   invisible="peak_referral_mode != 'outbound_partner'"
+                                   readonly="peak_deposit_state != 'unpaid'"/>
                             <field name="peak_refund_amount"
                                    invisible="peak_deposit_state != 'cancelled'"/>
                             <field name="peak_cancel_reason"
@@ -86,6 +117,7 @@
                             <field name="peak_route_name_snapshot" readonly="1"/>
                             <field name="peak_seat_capacity_snapshot" readonly="1"/>
                             <field name="peak_base_price_snapshot" readonly="1"/>
+                            <field name="peak_contract_price_snapshot" readonly="1"/>
                             <field name="peak_deposit_percent_snapshot" readonly="1"/>
                             <field name="peak_pricing_snapshot_at" readonly="1"/>
                         </group>
