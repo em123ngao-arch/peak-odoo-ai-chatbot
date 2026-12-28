@@ -227,6 +227,71 @@ def get_route_price(
     }
 
 
+def _format_utc_naive_to_vn_str(dt_naive):
+    """Format a naive UTC datetime from Odoo into VN local string (dd/mm/YYYY HH:MM)."""
+    aware_utc = dt_naive.replace(tzinfo=timezone.utc)
+    return aware_utc.astimezone(_get_zoneinfo(VN_TZ_NAME)).strftime("%d/%m/%Y %H:%M")
+
+
+def _find_empty_return_matches(
+    env,
+    seat_class,
+    req_start_utc,
+    route_code=None,
+    window_hours=6,
+):
+    """Find anonymized one-way trips with empty_return_available=True near req_start_utc."""
+    Trip = env["fleet.trip"].sudo()
+    window = timedelta(hours=window_hours)
+    candidates = Trip.search([
+        ("trip_type", "=", "one_way"),
+        ("empty_return_available", "=", True),
+        ("state", "in", ("confirmed", "in_progress")),
+        ("referral_mode", "!=", "outbound_partner"),
+        ("end_datetime", ">=", req_start_utc - window),
+        ("end_datetime", "<=", req_start_utc + window),
+    ], order="end_datetime asc")
+
+    norm_query = _strip_accents(route_code)
+    alias_target = ROUTE_CODE_ALIASES.get(norm_query, "")
+    matches = []
+    for trip in candidates:
+        trip_seat = trip.seat_capacity_snapshot or (
+            trip.vehicle_id.peak_seat_class if trip.vehicle_id else False
+        )
+        if trip_seat != seat_class:
+            continue
+
+        haystack = " ".join([
+            _strip_accents(trip.route_code_snapshot),
+            _strip_accents(trip.route_name_snapshot),
+            _strip_accents(trip.pickup_location),
+            _strip_accents(trip.dropoff_location),
+        ])
+        route_matched = False
+        if norm_query:
+            tokens = [t for t in re.split(r"[\s\-/,]+", norm_query) if len(t) >= 2]
+            if (
+                norm_query in haystack
+                or (alias_target and alias_target in haystack)
+                or any(tok in haystack for tok in tokens if tok not in ("HCM", "SG", "DI", "VE"))
+            ):
+                route_matched = True
+
+        matches.append({
+            "trip_code": trip.name,
+            "seat_class": trip_seat,
+            "available_from_vn": _format_utc_naive_to_vn_str(trip.end_datetime),
+            "return_from_area": trip.dropoff_location or "",
+            "return_to_area": trip.pickup_location or "",
+            "route_matched": route_matched,
+            "priority_note": "Xe tiện chuyến chiều về rỗng — ưu tiên giới thiệu cho khách.",
+        })
+
+    matches.sort(key=lambda m: (not m["route_matched"], m["available_from_vn"]))
+    return matches
+
+
 def _get_turnaround_buffer_minutes(env):
     return env["fleet.trip"].sudo()._get_turnaround_buffer_minutes()
 
@@ -319,19 +384,29 @@ def check_vehicle_availability(
             occupied_slots += 1
 
     available_count = max(0, total_vehicles - occupied_slots)
+    normalized_trip_type = trip_type if trip_type in ("one_way", "round_trip") else "round_trip"
+    empty_return_matches = []
+    if normalized_trip_type == "one_way":
+        empty_return_matches = _find_empty_return_matches(
+            env,
+            seat_class=seat_class,
+            req_start_utc=req_start_utc,
+            route_code=route_code,
+        )
+
     return {
         "ok": True,
         "seat_class": seat_class,
-        "trip_type": trip_type or "round_trip",
+        "trip_type": normalized_trip_type,
         "route_code": (route_code or "").strip(),
         "total_vehicles": total_vehicles,
         "maintenance_locked_count": len(blocked_ids),
         "occupied_slots": occupied_slots,
         "available_count": available_count,
-        "available": available_count > 0,
+        "available": available_count > 0 or bool(empty_return_matches),
         "turnaround_buffer_minutes": buffer_minutes,
-        "empty_return_matches": [],
-        "has_empty_return_option": False,
+        "empty_return_matches": empty_return_matches,
+        "has_empty_return_option": bool(empty_return_matches),
     }
 
 

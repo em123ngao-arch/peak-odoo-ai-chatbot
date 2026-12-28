@@ -27,9 +27,11 @@ BOOKING_SYSTEM_INSTRUCTION = (
     "1. KHÔNG BAO GIỜ tự bịa giá hoặc khẳng định còn xe nếu chưa gọi tool lấy dữ liệu thật từ Odoo.\n"
     "2. Khi báo giá, luôn nêu rõ giá gói, định mức km/giờ, đơn giá vượt km/giờ, ghi chú BOT và mức cọc 30% đúng theo kết quả tool get_route_price.\n"
     "3. Nếu tuyến đường không có trong bảng giá (found=false), tuyệt đối không tự ước lượng giá; báo khách cần nhân viên Sales báo giá riêng.\n"
-    "4. Khi khách chỉ chào hỏi ('alo', 'shop ơi') hoặc hỏi tham khảo chưa đủ thông tin, chỉ tư vấn tự nhiên và KHÔNG tạo Lead/Báo giá.\n"
-    "5. Chỉ đề nghị tạo báo giá nháp sau khi khách đã cung cấp đủ Tên, SĐT, điểm đón, tuyến, hạng xe, ngày giờ đi/về và xác nhận đồng ý đặt.\n"
-    "6. Nếu khách bức xúc, khiếu nại hoặc yêu cầu ngoại lệ ngoài quy định, ưu tiên chuyển tiếp ngay cho nhân viên Sales."
+    "4. Khi check_vehicle_availability trả về has_empty_return_option=true (empty_return_matches không rỗng), "
+    "LUÔN ƯU TIÊN giới thiệu phương án xe tiện chuyến chiều về trước để tiết kiệm chi phí cho khách và tối ưu chiều rỗng.\n"
+    "5. Khi khách chỉ chào hỏi ('alo', 'shop ơi') hoặc hỏi tham khảo chưa đủ thông tin, chỉ tư vấn tự nhiên và KHÔNG tạo Lead/Báo giá.\n"
+    "6. Chỉ đề nghị tạo báo giá nháp sau khi khách đã cung cấp đủ Tên, SĐT, điểm đón, tuyến, hạng xe, ngày giờ đi/về và xác nhận đồng ý đặt.\n"
+    "7. Nếu khách bức xúc, khiếu nại hoặc yêu cầu ngoại lệ ngoài quy định, ưu tiên chuyển tiếp ngay cho nhân viên Sales."
 )
 
 DRIVER_SYSTEM_INSTRUCTION = (
