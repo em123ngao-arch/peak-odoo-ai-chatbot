@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import base64
 import json
 import logging
 
@@ -31,6 +32,13 @@ BOOKING_SYSTEM_INSTRUCTION = (
     "6. Nếu khách bức xúc, khiếu nại hoặc yêu cầu ngoại lệ ngoài quy định, ưu tiên chuyển tiếp ngay cho nhân viên Sales."
 )
 
+DRIVER_SYSTEM_INSTRUCTION = (
+    "Bạn là trợ lý AI dành cho Tài xế của Nhà xe PEAK Fleet & Transport AI. "
+    "Trả lời ngắn gọn, rõ ràng bằng tiếng Việt, hỗ trợ tài xế báo cáo chuyến đi, "
+    "ảnh đồng hồ km (Odometer), hóa đơn chi phí và sự cố dọc đường. "
+    "Không tự ý tiết lộ bảng giá nội bộ hoặc dữ liệu của tài xế khác."
+)
+
 
 def _parse_json_parts(raw_json):
     """Safely parse untrusted model_parts_json stored in session history."""
@@ -49,39 +57,69 @@ def _parse_json_parts(raw_json):
     return None
 
 
+def _is_session_handover_locked(session):
+    """Support both PEAK-15 (bot_paused/state='handoff') and handover_active flags."""
+    if session is None:
+        return False
+    if getattr(session, "handover_active", False):
+        return True
+    if getattr(session, "bot_paused", False):
+        return True
+    return getattr(session, "state", None) in ("handoff", "handover", "closed")
+
+
 def _normalize_history_entry(item):
     """Convert a history dict or fleet.ai.message record into a Gemini contents entry."""
     if isinstance(item, dict):
         if "role" in item and isinstance(item.get("parts"), list):
             return {"role": item["role"], "parts": item["parts"]}
-        role = item.get("role") or "user"
+        role = item.get("sender_role") or item.get("role") or "user"
+        if role == "system":
+            return None
         parts = _parse_json_parts(item.get("model_parts_json"))
         if parts:
-            gemini_role = "model" if role == "model" else "user"
+            gemini_role = "model" if role in ("model", "assistant", "staff") else "user"
             return {"role": gemini_role, "parts": parts}
-        text = (item.get("content") or item.get("text") or "").strip()
+        text = (item.get("body") or item.get("content") or item.get("text") or "").strip()
         if not text:
             return None
-        gemini_role = "model" if role in ("model", "assistant") else "user"
+        gemini_role = "model" if role in ("model", "assistant", "staff") else "user"
         return {"role": gemini_role, "parts": [{"text": text}]}
 
-    # Duck-typed fleet.ai.message record (PEAK-15)
-    role = getattr(item, "role", "user") or "user"
+    # Duck-typed fleet.ai.message record (supports both PEAK-15 sender_role/body and role/content)
+    role = getattr(item, "sender_role", None) or getattr(item, "role", None) or "user"
+    if role == "system":
+        return None
     parts = _parse_json_parts(getattr(item, "model_parts_json", None))
     if parts:
-        gemini_role = "model" if role == "model" else "user"
+        gemini_role = "model" if role in ("model", "assistant", "staff") else "user"
         return {"role": gemini_role, "parts": parts}
-    text = (getattr(item, "content", "") or "").strip()
+    text = (getattr(item, "body", None) or getattr(item, "content", None) or "").strip()
     if not text:
         return None
-    gemini_role = "model" if role in ("model", "assistant") else "user"
+    gemini_role = "model" if role in ("model", "assistant", "staff") else "user"
     return {"role": gemini_role, "parts": [{"text": text}]}
 
 
 def _build_initial_contents(session=None, history=None, limit=DEFAULT_HISTORY_LIMIT):
-    """Assemble Gemini contents list from either fleet.ai.session or raw history list."""
+    """Assemble Gemini contents list from PEAK-15 fleet.ai.session or raw history list."""
+    if session is not None and hasattr(session, "get_gemini_contents") and callable(
+        session.get_gemini_contents
+    ):
+        raw_contents = session.get_gemini_contents(limit=limit) or []
+        return [
+            entry
+            for entry in (_normalize_history_entry(item) for item in raw_contents)
+            if entry
+        ]
+
     raw_items = []
-    if session is not None and hasattr(session, "message_ids"):
+    if session is not None and hasattr(session, "chat_message_ids"):
+        messages = session.chat_message_ids.sorted("id")
+        if limit and len(messages) > limit:
+            messages = messages[-limit:]
+        raw_items = list(messages)
+    elif session is not None and hasattr(session, "message_ids"):
         messages = session.message_ids.sorted("id")
         if limit and len(messages) > limit:
             messages = messages[-limit:]
@@ -99,26 +137,67 @@ def _build_initial_contents(session=None, history=None, limit=DEFAULT_HISTORY_LI
 
 def _persist_messages_to_session(env, session, new_messages):
     """Persist new chat/tool turns onto fleet.ai.session if PEAK-15 model is installed."""
-    if session is None or not hasattr(session, "message_ids"):
+    if session is None or not (
+        hasattr(session, "chat_message_ids") or hasattr(session, "message_ids")
+    ):
         return
-    if "fleet.ai.message" not in env:
+    if env is None or "fleet.ai.message" not in env:
         return
     Message = env["fleet.ai.message"]
     fields_map = Message._fields
+
+    allowed_sender_roles = None
+    if "sender_role" in fields_map:
+        sel = fields_map["sender_role"].selection
+        if isinstance(sel, (list, tuple)):
+            allowed_sender_roles = {k for k, _label in sel}
+
     for msg in new_messages:
+        role = msg.get("role", "user")
+        if allowed_sender_roles is not None and role not in allowed_sender_roles:
+            continue
         vals = {}
         if "session_id" in fields_map:
             vals["session_id"] = session.id
-        if "role" in fields_map:
-            vals["role"] = msg.get("role", "user")
-        if "content" in fields_map:
+        if "sender_role" in fields_map:
+            vals["sender_role"] = role
+        elif "role" in fields_map:
+            vals["role"] = role
+        if "body" in fields_map:
+            vals["body"] = msg.get("content", "")
+        elif "content" in fields_map:
             vals["content"] = msg.get("content", "")
         if "model_parts_json" in fields_map and msg.get("model_parts_json"):
             vals["model_parts_json"] = msg["model_parts_json"]
+        if "tool_calls_json" in fields_map and msg.get("tool_calls_json"):
+            vals["tool_calls_json"] = msg["tool_calls_json"]
         if "attachment_ids" in fields_map and msg.get("attachment_ids"):
             vals["attachment_ids"] = [(6, 0, msg["attachment_ids"])]
+        elif "attachment_id" in fields_map and msg.get("attachment_ids"):
+            vals["attachment_id"] = msg["attachment_ids"][0]
         if vals:
-            Message.create(vals)
+            Message.sudo().create(vals)
+
+
+def _sync_session_booking_links(session, side_effects):
+    """Sync draft CRM Lead / Sale Order links onto PEAK-15 fleet.ai.session if available."""
+    if session is None or not hasattr(session, "_fields"):
+        return
+    updates = {}
+    if (
+        side_effects.get("draft_lead_id")
+        and "lead_id" in session._fields
+        and not getattr(session, "lead_id", False)
+    ):
+        updates["lead_id"] = side_effects["draft_lead_id"]
+    if (
+        side_effects.get("draft_order_id")
+        and "sale_order_id" in session._fields
+        and not getattr(session, "sale_order_id", False)
+    ):
+        updates["sale_order_id"] = side_effects["draft_order_id"]
+    if updates:
+        session.sudo().write(updates)
 
 
 def _extract_tool_side_effects(tool_name, tool_result, state):
@@ -132,6 +211,10 @@ def _extract_tool_side_effects(tool_name, tool_result, state):
             state["draft_order_id"] = tool_result["order_id"]
     if tool_name == "escalate_to_human" and tool_result.get("ok"):
         state["handover"] = True
+        if tool_result.get("reason"):
+            state["escalate_reason"] = tool_result["reason"]
+        if tool_result.get("sentiment"):
+            state["sentiment"] = tool_result["sentiment"]
 
 
 def handle_user_message(
@@ -141,15 +224,27 @@ def handle_user_message(
     history=None,
     attachment_ids=None,
     max_rounds=DEFAULT_MAX_TOOL_ROUNDS,
+    persist=True,
+    append_user_message=True,
+    tools_enabled=True,
+    system_instruction=None,
+    image_bytes=None,
+    mime_type=None,
 ):
     """Run multi-turn Gemini booking loop, preserving raw model_parts (thoughtSignature)."""
     cleaned_text = (user_text or "").strip()
-    if not cleaned_text:
+    if not cleaned_text and not image_bytes:
         return {
             "ok": False,
             "fallback": False,
             "reply": "Quý khách vui lòng nhập nội dung cần tư vấn.",
+            "text": "Quý khách vui lòng nhập nội dung cần tư vấn.",
             "handover": False,
+            "escalate": False,
+            "escalate_reason": None,
+            "sentiment": None,
+            "model_parts": [],
+            "tool_calls": [],
             "tool_events": [],
             "new_messages": [],
             "draft_lead_id": False,
@@ -157,12 +252,18 @@ def handle_user_message(
             "error_code": "EMPTY_MESSAGE",
         }
 
-    if session is not None and getattr(session, "handover_active", False):
+    if _is_session_handover_locked(session):
         return {
             "ok": True,
             "fallback": False,
             "reply": HANDOVER_LOCKED_MESSAGE,
+            "text": HANDOVER_LOCKED_MESSAGE,
             "handover": True,
+            "escalate": False,
+            "escalate_reason": None,
+            "sentiment": None,
+            "model_parts": [{"text": HANDOVER_LOCKED_MESSAGE}],
+            "tool_calls": [],
             "tool_events": [],
             "new_messages": [],
             "draft_lead_id": False,
@@ -171,29 +272,64 @@ def handle_user_message(
         }
 
     contents = _build_initial_contents(session=session, history=history)
-    contents.append({"role": "user", "parts": [{"text": cleaned_text}]})
+    if append_user_message or not contents or contents[-1].get("role") != "user":
+        user_parts = []
+        if cleaned_text:
+            user_parts.append({"text": cleaned_text})
+        if image_bytes and mime_type:
+            user_parts.append(
+                {
+                    "inline_data": {
+                        "mime_type": mime_type,
+                        "data": base64.b64encode(image_bytes).decode("ascii"),
+                    }
+                }
+            )
+        if not user_parts:
+            user_parts.append({"text": "[Image attached]"})
+        contents.append({"role": "user", "parts": user_parts})
+    elif image_bytes and mime_type:
+        last_parts = contents[-1].get("parts") if contents[-1].get("role") == "user" else None
+        if isinstance(last_parts, list) and not any(
+            isinstance(p, dict) and "inline_data" in p for p in last_parts
+        ):
+            last_parts.append(
+                {
+                    "inline_data": {
+                        "mime_type": mime_type,
+                        "data": base64.b64encode(image_bytes).decode("ascii"),
+                    }
+                }
+            )
 
-    new_messages = [
-        {
-            "role": "user",
-            "content": cleaned_text,
-            "model_parts_json": None,
-            "attachment_ids": list(attachment_ids or []),
-        }
-    ]
+    new_messages = []
+    if append_user_message:
+        new_messages.append(
+            {
+                "role": "user",
+                "content": cleaned_text,
+                "model_parts_json": None,
+                "attachment_ids": list(attachment_ids or []),
+            }
+        )
     tool_events = []
     side_effects = {
         "draft_lead_id": False,
         "draft_order_id": False,
         "handover": False,
+        "escalate_reason": None,
+        "sentiment": None,
     }
-    tools_payload = ai_tools_booking.get_booking_tools_payload()
+    tools_payload = (
+        ai_tools_booking.get_booking_tools_payload() if tools_enabled else None
+    )
+    active_instruction = system_instruction or BOOKING_SYSTEM_INSTRUCTION
 
     for _round in range(max(1, int(max_rounds))):
         res = gemini_client.generate_chat_with_tools(
             contents=contents,
             tools=tools_payload,
-            system_instruction=BOOKING_SYSTEM_INSTRUCTION,
+            system_instruction=active_instruction,
             env=env,
         )
 
@@ -210,12 +346,20 @@ def handle_user_message(
                     "model_parts_json": None,
                 }
             )
-            _persist_messages_to_session(env, session, new_messages)
+            if persist:
+                _persist_messages_to_session(env, session, new_messages)
+            _sync_session_booking_links(session, side_effects)
             return {
                 "ok": False,
                 "fallback": True,
                 "reply": FALLBACK_USER_MESSAGE,
+                "text": FALLBACK_USER_MESSAGE,
                 "handover": True,
+                "escalate": True,
+                "escalate_reason": f"AI fallback ({error_code})",
+                "sentiment": None,
+                "model_parts": [],
+                "tool_calls": tool_events,
                 "tool_events": tool_events,
                 "new_messages": new_messages,
                 "draft_lead_id": side_effects["draft_lead_id"],
@@ -237,13 +381,22 @@ def handle_user_message(
             }
         )
 
-        if not function_calls:
-            _persist_messages_to_session(env, session, new_messages)
+        if not function_calls or not tools_enabled:
+            if persist:
+                _persist_messages_to_session(env, session, new_messages)
+            _sync_session_booking_links(session, side_effects)
+            final_reply = reply_text or FALLBACK_USER_MESSAGE
             return {
                 "ok": True,
                 "fallback": False,
-                "reply": reply_text or FALLBACK_USER_MESSAGE,
+                "reply": final_reply,
+                "text": final_reply,
                 "handover": side_effects["handover"],
+                "escalate": side_effects["handover"],
+                "escalate_reason": side_effects["escalate_reason"],
+                "sentiment": side_effects["sentiment"],
+                "model_parts": model_parts,
+                "tool_calls": tool_events,
                 "tool_events": tool_events,
                 "new_messages": new_messages,
                 "draft_lead_id": side_effects["draft_lead_id"],
@@ -292,15 +445,64 @@ def handle_user_message(
             "model_parts_json": None,
         }
     )
-    _persist_messages_to_session(env, session, new_messages)
+    if persist:
+        _persist_messages_to_session(env, session, new_messages)
+    _sync_session_booking_links(session, side_effects)
     return {
         "ok": False,
         "fallback": True,
         "reply": FALLBACK_USER_MESSAGE,
+        "text": FALLBACK_USER_MESSAGE,
         "handover": True,
+        "escalate": True,
+        "escalate_reason": "AI fallback (MAX_TOOL_ROUNDS)",
+        "sentiment": None,
+        "model_parts": [],
+        "tool_calls": tool_events,
         "tool_events": tool_events,
         "new_messages": new_messages,
         "draft_lead_id": side_effects["draft_lead_id"],
         "draft_order_id": side_effects["draft_order_id"],
         "error_code": "MAX_TOOL_ROUNDS",
     }
+
+
+def handle_chat_message(
+    session=None,
+    user_text="",
+    image_bytes=None,
+    mime_type=None,
+    env=None,
+    max_rounds=DEFAULT_MAX_TOOL_ROUNDS,
+):
+    """PEAK-15 chat_controller.py adapter entrypoint (avoids duplicating saved user/model turns)."""
+    resolved_env = env or (session.env if session is not None and hasattr(session, "env") else None)
+    channel = (
+        getattr(session, "channel", None)
+        or getattr(session, "channel_type", None)
+        or "customer"
+    )
+    is_driver_channel = channel == "driver"
+
+    # PEAK-15 process_chat_send persists the user turn before calling orchestrator
+    # and persists the final model/system turn afterwards.
+    session_already_has_user = bool(
+        session is not None
+        and hasattr(session, "get_gemini_contents")
+        and callable(session.get_gemini_contents)
+    )
+
+    return handle_user_message(
+        resolved_env,
+        session=session,
+        user_text=user_text,
+        max_rounds=max_rounds,
+        persist=False,
+        append_user_message=not session_already_has_user,
+        tools_enabled=not is_driver_channel,
+        system_instruction=(
+            DRIVER_SYSTEM_INSTRUCTION if is_driver_channel else BOOKING_SYSTEM_INSTRUCTION
+        ),
+        image_bytes=image_bytes,
+        mime_type=mime_type,
+    )

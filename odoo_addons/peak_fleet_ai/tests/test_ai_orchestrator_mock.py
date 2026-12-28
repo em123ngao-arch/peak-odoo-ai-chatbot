@@ -183,3 +183,107 @@ class TestAIOrchestratorMock(TransactionCase):
         )
         self.assertFalse(res_bad_args["ok"])
         self.assertEqual(res_bad_args["error_code"], "INVALID_TOOL_ARGS")
+
+    @patch("odoo.addons.peak_fleet_ai.services.gemini_client.generate_chat_with_tools")
+    def test_05b_handle_chat_message_peak15_adapter_customer_and_driver(self, mock_gen):
+        """Verify PEAK-15 chat_controller.py contract (no duplicate user turn, channel split, bot_paused)."""
+        seen_contents = []
+
+        class FakePeak15Session:
+            def __init__(self, env, channel="customer", bot_paused=False, state="active"):
+                self.env = env
+                self.channel = channel
+                self.bot_paused = bot_paused
+                self.state = state
+
+            def get_gemini_contents(self, limit=20):
+                return [
+                    {
+                        "role": "user",
+                        "parts": [{"text": "Giá xe 7 chỗ đi Vũng Tàu bao nhiêu?"}],
+                    }
+                ]
+
+        def fake_gemini(contents, tools=None, system_instruction=None, env=None):
+            seen_contents.append((json.loads(json.dumps(contents)), tools is not None))
+            if len(seen_contents) == 1:
+                return {
+                    "ok": True,
+                    "fallback": False,
+                    "text": "",
+                    "function_calls": [
+                        {
+                            "name": "get_route_price",
+                            "args": {"route_code": "HCM-VUNGTAU", "seat_type": "7"},
+                            "id": "call_peak15_1",
+                        }
+                    ],
+                    "model_parts": [
+                        {
+                            "functionCall": {
+                                "name": "get_route_price",
+                                "args": {"route_code": "HCM-VUNGTAU", "seat_type": "7"},
+                                "id": "call_peak15_1",
+                            },
+                            "thoughtSignature": "sig_peak15_adapter",
+                        }
+                    ],
+                }
+            return {
+                "ok": True,
+                "fallback": False,
+                "text": "Giá gói xe 7 chỗ đi Vũng Tàu là 2.200.000 VND.",
+                "function_calls": [],
+                "model_parts": [{"text": "Giá gói xe 7 chỗ đi Vũng Tàu là 2.200.000 VND."}],
+            }
+
+        mock_gen.side_effect = fake_gemini
+
+        # 1. Customer channel uses booking tools and does NOT duplicate saved user message
+        cust_session = FakePeak15Session(self.env, channel="customer")
+        res_cust = ai_orchestrator.handle_chat_message(
+            session=cust_session,
+            user_text="Giá xe 7 chỗ đi Vũng Tàu bao nhiêu?",
+        )
+        self.assertTrue(res_cust["ok"])
+        self.assertEqual(res_cust["reply"], "Giá gói xe 7 chỗ đi Vũng Tàu là 2.200.000 VND.")
+        self.assertEqual(res_cust["text"], res_cust["reply"])
+        self.assertTrue(res_cust["model_parts"])
+        self.assertEqual(len(res_cust["tool_calls"]), 1)
+        self.assertFalse(res_cust["escalate"])
+        # Turn 1 must contain exactly 1 user entry (no duplicate append) and tools enabled
+        self.assertEqual(len(seen_contents[0][0]), 1)
+        self.assertTrue(seen_contents[0][1])
+
+        # 2. Driver channel runs without customer booking tools
+        seen_contents.clear()
+        mock_gen.side_effect = lambda contents, tools=None, system_instruction=None, env=None: (
+            seen_contents.append((contents, tools is not None))
+            or {
+                "ok": True,
+                "fallback": False,
+                "text": "Chào tài xế, anh cần hỗ trợ chuyến nào ạ?",
+                "function_calls": [],
+                "model_parts": [{"text": "Chào tài xế, anh cần hỗ trợ chuyến nào ạ?"}],
+            }
+        )
+        driver_session = FakePeak15Session(self.env, channel="driver")
+        res_drv = ai_orchestrator.handle_chat_message(
+            session=driver_session,
+            user_text="Lịch chạy hôm nay sao?",
+        )
+        self.assertTrue(res_drv["ok"])
+        self.assertFalse(seen_contents[0][1])
+
+        # 3. Paused session (bot_paused=True) returns locked message without calling Gemini
+        mock_gen.reset_mock()
+        paused_session = FakePeak15Session(
+            self.env, channel="customer", bot_paused=True, state="handoff"
+        )
+        res_paused = ai_orchestrator.handle_chat_message(
+            session=paused_session,
+            user_text="Alo còn ai không?",
+        )
+        self.assertTrue(res_paused["ok"])
+        self.assertTrue(res_paused["handover"])
+        self.assertEqual(mock_gen.call_count, 0)
