@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo noupdate="1">
+    <record id="mail_template_ai_handover" model="mail.template">
+        <field name="name">PEAK: AI Handover Alert to Sales</field>
+        <field name="model_id" ref="crm.model_crm_lead"/>
+        <field name="subject">[PEAK Handover] Cần Sales hỗ trợ khẩn: {{ object.name }}</field>
+        <field name="email_to">{{ object.user_id.email or '' }}</field>
+        <field name="body_html" type="html">
+            <div>
+                <p>Chào <t t-out="object.user_id.name or 'Sales'"/>,</p>
+                <p>
+                    Trợ lý AI PEAK Fleet vừa tạm dừng tự động trả lời và chuyển tiếp phiên trò chuyện
+                    cần nhân viên hỗ trợ trực tiếp:
+                </p>
+                <ul>
+                    <li>Hồ sơ CRM: <strong><t t-out="object.name"/></strong></li>
+                    <li>Khách hàng: <t t-out="object.contact_name or object.partner_id.name or 'Khách vãng lai'"/></li>
+                    <li>Số điện thoại: <t t-out="object.phone or 'Chưa cung cấp'"/></li>
+                </ul>
+                <p><strong>Tóm tắt chi tiết:</strong></p>
+                <pre style="white-space: pre-wrap;"><t t-out="object.description or ''"/></pre>
+                <p>Vui lòng mở CRM trên Odoo để tiếp nhận và phản hồi khách hàng ngay.</p>
+                <p>Trân trọng,<br/>PEAK Fleet &amp; Transport AI</p>
+            </div>
+        </field>
+    </record>
+</odoo>

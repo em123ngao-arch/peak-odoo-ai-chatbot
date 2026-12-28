@@ -724,3 +724,90 @@ class TestAIOrchestratorMock(TransactionCase):
         )
         self.assertFalse(res_round["has_empty_return_option"])
         self.assertEqual(res_round["empty_return_matches"], [])
+
+    @patch("odoo.addons.peak_fleet_ai.services.gemini_client.generate_chat_with_tools")
+    def test_13_escalate_to_human_creates_activity_and_locks_bot(self, mock_gen):
+        class _DummySession:
+            def __init__(self):
+                self.handover_active = False
+                self.state = "open"
+                self.lead_id = False
+
+        session = _DummySession()
+        mock_gen.side_effect = [
+            {
+                "ok": True,
+                "fallback": False,
+                "text": "",
+                "function_calls": [
+                    {
+                        "name": "escalate_to_human",
+                        "args": {
+                            "sentiment": "negative",
+                            "summary": "Khách hàng rất bức xúc vì xe đến trễ lần trước.",
+                            "reason": "customer_complaint",
+                            "customer_name": "Anh Bình",
+                            "phone": "0933444555",
+                        },
+                        "id": "call_handover_1",
+                    }
+                ],
+                "model_parts": [
+                    {
+                        "functionCall": {
+                            "name": "escalate_to_human",
+                            "args": {
+                                "sentiment": "negative",
+                                "summary": "Khách hàng rất bức xúc vì xe đến trễ lần trước.",
+                                "reason": "customer_complaint",
+                                "customer_name": "Anh Bình",
+                                "phone": "0933444555",
+                            },
+                            "id": "call_handover_1",
+                        },
+                        "thoughtSignature": "sig_handover_1",
+                    }
+                ],
+            },
+            {
+                "ok": True,
+                "fallback": False,
+                "text": "Rất xin lỗi anh Bình, em đã chuyển ngay cho nhân viên Sales liên hệ xử lý trực tiếp ạ.",
+                "function_calls": [],
+                "model_parts": [
+                    {
+                        "text": "Rất xin lỗi anh Bình, em đã chuyển ngay cho nhân viên Sales liên hệ xử lý trực tiếp ạ."
+                    }
+                ],
+            },
+        ]
+
+        res = ai_orchestrator.handle_user_message(
+            self.env,
+            session=session,
+            user_text="Dịch vụ làm ăn kiểu gì vậy, tôi muốn gặp quản lý ngay!",
+        )
+        self.assertTrue(res["ok"])
+        self.assertTrue(res["handover"])
+        self.assertTrue(session.handover_active)
+        self.assertEqual(session.state, "handover")
+        self.assertEqual(mock_gen.call_count, 2)
+
+        tool_res = res["tool_events"][0]["result"]
+        self.assertTrue(tool_res["ok"])
+        lead = self.env["crm.lead"].browse(tool_res["lead_id"])
+        activity = self.env["mail.activity"].browse(tool_res["activity_id"])
+        self.assertTrue(lead.exists())
+        self.assertTrue(activity.exists())
+        self.assertEqual(activity.res_model, "crm.lead")
+        self.assertEqual(activity.res_id, lead.id)
+
+        # Follow-up message on handed-over session must NOT call Gemini again
+        res_locked = ai_orchestrator.handle_user_message(
+            self.env,
+            session=session,
+            user_text="Alo có ai ở đó không?",
+        )
+        self.assertTrue(res_locked["ok"])
+        self.assertTrue(res_locked["handover"])
+        self.assertEqual(mock_gen.call_count, 2)

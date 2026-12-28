@@ -709,6 +709,149 @@ def create_booking_draft(
     }
 
 
+def _pick_handover_sales_user(env):
+    """Pick an active Sales user (fallback Manager -> Admin) to receive Handover alerts."""
+    for xml_id in (
+        "peak_fleet_ai.group_peak_fleet_sales",
+        "peak_fleet_ai.group_peak_fleet_manager",
+    ):
+        group = env.ref(xml_id, raise_if_not_found=False)
+        if group:
+            users = group.sudo().user_ids.filtered(lambda u: u.active and not u.share)
+            if users:
+                return users[0]
+    admin = env.ref("base.user_admin", raise_if_not_found=False)
+    return admin.sudo() if admin else env.user.sudo()
+
+
+def _lock_session_for_handover(session, lead=None, reason=None, sentiment=None):
+    """Mark a real PEAK-15 fleet.ai.session record or duck-typed session object as handed over."""
+    if session is None:
+        return False
+    if hasattr(session, "_fields"):
+        vals = {}
+        fields_map = session._fields
+        if "handover_active" in fields_map:
+            vals["handover_active"] = True
+        if "bot_paused" in fields_map:
+            vals["bot_paused"] = True
+        if "state" in fields_map:
+            sel = fields_map["state"].selection
+            allowed_states = {k for k, _lbl in sel} if isinstance(sel, (list, tuple)) else set()
+            if "handoff" in allowed_states:
+                vals["state"] = "handoff"
+            elif "handover" in allowed_states:
+                vals["state"] = "handover"
+        if reason and "handoff_reason" in fields_map and not getattr(session, "handoff_reason", False):
+            vals["handoff_reason"] = reason
+        if sentiment and "sentiment" in fields_map:
+            sel = fields_map["sentiment"].selection
+            allowed_sent = {k for k, _lbl in sel} if isinstance(sel, (list, tuple)) else set()
+            mapped_sent = "negative" if sentiment == "urgent" and "urgent" not in allowed_sent else sentiment
+            if mapped_sent in allowed_sent:
+                vals["sentiment"] = mapped_sent
+        if lead and "lead_id" in fields_map and not session.lead_id:
+            vals["lead_id"] = lead.id
+        if vals:
+            session.sudo().write(vals)
+        return True
+
+    if hasattr(session, "handover_active"):
+        setattr(session, "handover_active", True)
+    if hasattr(session, "bot_paused"):
+        setattr(session, "bot_paused", True)
+    if hasattr(session, "state"):
+        setattr(session, "state", "handoff" if hasattr(session, "bot_paused") else "handover")
+    return True
+
+
+def escalate_to_human(
+    env,
+    sentiment="negative",
+    summary="",
+    reason="",
+    session=None,
+    customer_name="",
+    phone="",
+):
+    """Stop AI auto-reply on session, create Sales mail.activity and queue Handover email."""
+    cleaned_sentiment = (sentiment or "negative").strip().lower()
+    cleaned_reason = (reason or "Customer requested human support").strip()
+    cleaned_summary = (summary or cleaned_reason).strip()
+    cleaned_name = (customer_name or "").strip()
+    norm_phone = normalize_phone(phone)
+
+    sales_user = _pick_handover_sales_user(env)
+    Lead = env["crm.lead"].sudo()
+    lead = Lead.browse()
+
+    if session is not None and getattr(session, "lead_id", False):
+        lead = session.lead_id.sudo()
+
+    handover_note = (
+        f"[AI Handover]\n"
+        f"Cảm xúc khách: {cleaned_sentiment}\n"
+        f"Lý do chuyển tiếp: {cleaned_reason}\n"
+        f"Tóm tắt: {cleaned_summary}"
+    )
+
+    if lead:
+        lead.write({
+            "user_id": lead.user_id.id or sales_user.id,
+            "description": ((lead.description or "") + "\n\n" + handover_note).strip(),
+        })
+    else:
+        partner_id = False
+        if norm_phone:
+            partner, _created = _find_or_create_partner_by_phone(
+                env, cleaned_name or f"Khách {norm_phone}", norm_phone
+            )
+            partner_id = partner.id
+        lead_title = f"[Handover] {cleaned_name or norm_phone or 'Khách hàng'} - {cleaned_reason[:60]}"
+        lead = Lead.create({
+            "name": lead_title,
+            "type": "opportunity",
+            "partner_id": partner_id,
+            "contact_name": cleaned_name or False,
+            "phone": norm_phone or False,
+            "user_id": sales_user.id,
+            "description": handover_note,
+        })
+
+    _lock_session_for_handover(session, lead=lead)
+
+    activity = lead.activity_schedule(
+        "mail.mail_activity_data_todo",
+        user_id=sales_user.id,
+        summary=f"[Handover - {cleaned_sentiment.upper()}] {cleaned_reason[:80]}",
+        note=handover_note,
+    )
+
+    email_queued = False
+    template = env.ref("peak_fleet_ai.mail_template_ai_handover", raise_if_not_found=False)
+    if template and sales_user.email:
+        try:
+            template.sudo().send_mail(lead.id, force_send=False)
+            email_queued = True
+        except Exception as err:
+            _logger.warning(
+                "Could not queue handover alert email for lead %s: %s",
+                lead.id,
+                err.__class__.__name__,
+            )
+
+    return {
+        "ok": True,
+        "handover": True,
+        "lead_id": lead.id,
+        "activity_id": activity.id,
+        "assigned_user_id": sales_user.id,
+        "email_queued": email_queued,
+        "sentiment": cleaned_sentiment,
+        "reason": cleaned_reason,
+    }
+
+
 BOOKING_TOOL_DECLARATIONS = [
     {
         "name": "get_route_price",
@@ -859,6 +1002,42 @@ BOOKING_TOOL_DECLARATIONS = [
             ],
         },
     },
+    {
+        "name": "escalate_to_human",
+        "description": (
+            "Immediately pause AI auto-replies for this chat session and escalate to a human "
+            "Sales agent (creating an urgent Odoo mail.activity and email alert). Call this when "
+            "the customer is angry/complaining (Negative sentiment), demands off-table custom pricing, "
+            "or requests a route not found in fleet.route.pricing."
+        ),
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "sentiment": {
+                    "type": "STRING",
+                    "enum": ["negative", "neutral", "urgent"],
+                    "description": "Detected customer sentiment.",
+                },
+                "summary": {
+                    "type": "STRING",
+                    "description": "Brief summary of the customer's issue or request.",
+                },
+                "reason": {
+                    "type": "STRING",
+                    "description": "Reason for human handover (e.g. complaint, unknown_route, custom_discount).",
+                },
+                "customer_name": {
+                    "type": "STRING",
+                    "description": "Optional customer name if provided.",
+                },
+                "phone": {
+                    "type": "STRING",
+                    "description": "Optional customer phone if provided.",
+                },
+            },
+            "required": ["sentiment", "summary", "reason"],
+        },
+    },
 ]
 
 TOOL_HANDLERS = {
@@ -893,6 +1072,15 @@ TOOL_HANDLERS = {
         confirmed_by_customer=args.get("confirmed_by_customer") is True,
         notes=args.get("notes") or "",
         session=session,
+    ),
+    "escalate_to_human": lambda env, args, session=None: escalate_to_human(
+        env,
+        sentiment=args.get("sentiment") or "negative",
+        summary=args.get("summary") or "",
+        reason=args.get("reason") or "Customer needs human assistance",
+        session=session,
+        customer_name=args.get("customer_name") or "",
+        phone=args.get("phone") or "",
     ),
 }
 

@@ -31,7 +31,8 @@ BOOKING_SYSTEM_INSTRUCTION = (
     "LUÔN ƯU TIÊN giới thiệu phương án xe tiện chuyến chiều về trước để tiết kiệm chi phí cho khách và tối ưu chiều rỗng.\n"
     "5. Khi khách chỉ chào hỏi ('alo', 'shop ơi') hoặc hỏi tham khảo chưa đủ thông tin, chỉ tư vấn tự nhiên và KHÔNG tạo Lead/Báo giá.\n"
     "6. Chỉ đề nghị tạo báo giá nháp sau khi khách đã cung cấp đủ Tên, SĐT, điểm đón, tuyến, hạng xe, ngày giờ đi/về và xác nhận đồng ý đặt.\n"
-    "7. Nếu khách bức xúc, khiếu nại hoặc yêu cầu ngoại lệ ngoài quy định, ưu tiên chuyển tiếp ngay cho nhân viên Sales."
+    "7. Nếu khách bức xúc, khiếu nại (Negative), đòi chiết khấu/giá ngoài bảng hoặc hỏi tuyến chưa có giá, "
+    "PHẢI gọi ngay tool escalate_to_human để dừng bot và chuyển tiếp nhân viên Sales."
 )
 
 DRIVER_SYSTEM_INSTRUCTION = (
