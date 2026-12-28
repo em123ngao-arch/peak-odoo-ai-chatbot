@@ -12,3 +12,7 @@ access_hr_expense_driver_own,Expense: Driver own expenses,hr.expense,peak_fleet_
 access_route_pricing_sales,Route pricing: Sales read,fleet.route.pricing,peak_fleet_ai.group_peak_fleet_sales,r,
 access_route_pricing_dispatcher,Route pricing: Dispatcher read,fleet.route.pricing,peak_fleet_ai.group_peak_fleet_dispatcher,r,
 access_route_pricing_manager,Route pricing: Manager full,fleet.route.pricing,peak_fleet_ai.group_peak_fleet_manager,crud,
+access_fleet_trip_suggest_wizard_dispatcher,Trip suggest wizard: Dispatcher full,fleet.trip.suggest.wizard,peak_fleet_ai.group_peak_fleet_dispatcher,crud,
+access_fleet_trip_suggest_wizard_manager,Trip suggest wizard: Manager full,fleet.trip.suggest.wizard,peak_fleet_ai.group_peak_fleet_manager,crud,
+access_fleet_trip_suggest_line_dispatcher,Trip suggest line: Dispatcher full,fleet.trip.suggest.line,peak_fleet_ai.group_peak_fleet_dispatcher,crud,
+access_fleet_trip_suggest_line_manager,Trip suggest line: Manager full,fleet.trip.suggest.line,peak_fleet_ai.group_peak_fleet_manager,crud,

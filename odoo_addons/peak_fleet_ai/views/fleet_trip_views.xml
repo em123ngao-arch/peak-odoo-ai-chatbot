@@ -74,6 +74,10 @@
         <field name="arch" type="xml">
             <form string="Fleet Trip">
                 <header>
+                    <button name="action_open_dispatch_suggest" string="Suggest Vehicle &amp; Driver" type="object"
+                            class="btn-secondary"
+                            invisible="state not in ('draft', 'waiting_dispatch') or referral_mode == 'outbound_partner'"
+                            groups="peak_fleet_ai.group_peak_fleet_dispatcher,peak_fleet_ai.group_peak_fleet_manager"/>
                     <button name="action_confirm" string="Confirm" type="object"
                             class="btn-primary" invisible="state not in ('draft', 'waiting_dispatch')"/>
                     <button name="action_start" string="Start Trip" type="object"
@@ -206,6 +210,55 @@
         <field name="view_mode">form</field>
         <field name="view_id" ref="view_fleet_trip_form"/>
         <field name="act_window_id" ref="action_fleet_trip"/>
+    </record>
+
+    <record id="view_fleet_trip_suggest_wizard_form" model="ir.ui.view">
+        <field name="name">fleet.trip.suggest.wizard.form</field>
+        <field name="model">fleet.trip.suggest.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Suggest Vehicle &amp; Driver" dialog_size="xl">
+                <group>
+                    <group>
+                        <field name="trip_id"/>
+                        <field name="requested_seat_class"/>
+                    </group>
+                    <group>
+                        <field name="start_datetime"/>
+                        <field name="end_datetime"/>
+                        <field name="has_suggestions" invisible="1"/>
+                        <field name="has_adjacent" invisible="1"/>
+                    </group>
+                </group>
+                <div class="alert alert-warning" role="status" invisible="has_suggestions">
+                    No available vehicle and driver match this time slot (checked schedule overlap, 60-min buffer, driver leave, license validity, and maintenance). Try another time or switch Source Mode to Outbound Partner.
+                </div>
+                <div class="alert alert-info" role="status" invisible="not has_adjacent">
+                    Requested time is fully booked. The options below move this trip to the nearest open slot (see New Start / New End).
+                </div>
+                <field name="line_ids" nolabel="1" invisible="not has_suggestions">
+                    <list create="0" delete="0" editable="bottom">
+                        <field name="vehicle_id"/>
+                        <field name="seat_class"/>
+                        <field name="driver_employee_id"/>
+                        <field name="driver_license_class" optional="hide"/>
+                        <field name="match_type" widget="badge"
+                               decoration-success="match_type == 'exact'"
+                               decoration-warning="match_type == 'upgrade_seat'"
+                               decoration-info="match_type == 'adjacent_time'"/>
+                        <field name="suggested_start_datetime" column_invisible="not parent.has_adjacent"/>
+                        <field name="suggested_end_datetime" column_invisible="not parent.has_adjacent"/>
+                        <field name="reason" widget="text"/>
+                        <button name="action_apply_suggestion" string="Select" type="object"
+                                class="btn-secondary"/>
+                        <button name="action_apply_and_confirm" string="Confirm" type="object"
+                                class="btn-primary"/>
+                    </list>
+                </field>
+                <footer>
+                    <button string="Close" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
     </record>
 
     <menuitem id="menu_peak_fleet_trips" name="Trips" parent="menu_peak_fleet_root"
