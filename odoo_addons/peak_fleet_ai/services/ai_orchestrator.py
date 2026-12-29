@@ -27,9 +27,12 @@ BOOKING_SYSTEM_INSTRUCTION = (
     "1. KHÔNG BAO GIỜ tự bịa giá hoặc khẳng định còn xe nếu chưa gọi tool lấy dữ liệu thật từ Odoo.\n"
     "2. Khi báo giá, luôn nêu rõ giá gói, định mức km/giờ, đơn giá vượt km/giờ, ghi chú BOT và mức cọc 30% đúng theo kết quả tool get_route_price.\n"
     "3. Nếu tuyến đường không có trong bảng giá (found=false), tuyệt đối không tự ước lượng giá; báo khách cần nhân viên Sales báo giá riêng.\n"
-    "4. Khi khách chỉ chào hỏi ('alo', 'shop ơi') hoặc hỏi tham khảo chưa đủ thông tin, chỉ tư vấn tự nhiên và KHÔNG tạo Lead/Báo giá.\n"
-    "5. Chỉ đề nghị tạo báo giá nháp sau khi khách đã cung cấp đủ Tên, SĐT, điểm đón, tuyến, hạng xe, ngày giờ đi/về và xác nhận đồng ý đặt.\n"
-    "6. Nếu khách bức xúc, khiếu nại hoặc yêu cầu ngoại lệ ngoài quy định, ưu tiên chuyển tiếp ngay cho nhân viên Sales."
+    "4. Khi check_vehicle_availability trả về has_empty_return_option=true (empty_return_matches không rỗng), "
+    "LUÔN ƯU TIÊN giới thiệu phương án xe tiện chuyến chiều về trước để tiết kiệm chi phí cho khách và tối ưu chiều rỗng.\n"
+    "5. Khi khách chỉ chào hỏi ('alo', 'shop ơi') hoặc hỏi tham khảo chưa đủ thông tin, chỉ tư vấn tự nhiên và KHÔNG tạo Lead/Báo giá.\n"
+    "6. Chỉ đề nghị tạo báo giá nháp sau khi khách đã cung cấp đủ Tên, SĐT, điểm đón, tuyến, hạng xe, ngày giờ đi/về và xác nhận đồng ý đặt.\n"
+    "7. Nếu khách bức xúc, khiếu nại (Negative), đòi chiết khấu/giá ngoài bảng hoặc hỏi tuyến chưa có giá, "
+    "PHẢI gọi ngay tool escalate_to_human để dừng bot và chuyển tiếp nhân viên Sales."
 )
 
 DRIVER_SYSTEM_INSTRUCTION = (
@@ -217,6 +220,77 @@ def _extract_tool_side_effects(tool_name, tool_result, state):
             state["sentiment"] = tool_result["sentiment"]
 
 
+def _trigger_fallback_handover(
+    env,
+    session,
+    error_code,
+    user_text,
+    tool_events,
+    new_messages,
+    side_effects,
+    persist=True,
+    persist_intermediate_tools=False,
+):
+    """Build safe fallback response (no HTTP 500) and notify Sales via Handover."""
+    _logger.warning(
+        "Booking AI orchestrator fallback triggered: error_code=%s",
+        error_code,
+    )
+    if not side_effects["handover"]:
+        try:
+            handover_res = ai_tools_booking.escalate_to_human(
+                env,
+                sentiment="urgent",
+                summary=f"AI fallback ({error_code}) khi khách nhắn: {user_text[:200]}",
+                reason=f"ai_fallback:{error_code}",
+                session=session,
+            )
+            if isinstance(handover_res, dict) and handover_res.get("ok"):
+                side_effects["handover"] = True
+                tool_events.append(
+                    {
+                        "name": "escalate_to_human",
+                        "args": {"reason": f"ai_fallback:{error_code}"},
+                        "result": handover_res,
+                    }
+                )
+        except Exception as err:
+            _logger.warning(
+                "Could not run fallback handover escalation: %s",
+                err.__class__.__name__,
+            )
+
+    new_messages.append(
+        {
+            "role": "model",
+            "content": FALLBACK_USER_MESSAGE,
+            "model_parts_json": None,
+        }
+    )
+    if persist:
+        _persist_messages_to_session(env, session, new_messages)
+    elif persist_intermediate_tools and len(new_messages) > 1:
+        _persist_messages_to_session(env, session, new_messages[:-1])
+    _sync_session_booking_links(session, side_effects)
+    return {
+        "ok": False,
+        "fallback": True,
+        "reply": FALLBACK_USER_MESSAGE,
+        "text": FALLBACK_USER_MESSAGE,
+        "handover": True,
+        "escalate": True,
+        "escalate_reason": f"AI fallback ({error_code})",
+        "sentiment": "negative",
+        "model_parts": [],
+        "tool_calls": tool_events,
+        "tool_events": tool_events,
+        "new_messages": new_messages,
+        "draft_lead_id": side_effects["draft_lead_id"],
+        "draft_order_id": side_effects["draft_order_id"],
+        "error_code": error_code,
+    }
+
+
 def handle_user_message(
     env,
     session=None,
@@ -225,6 +299,7 @@ def handle_user_message(
     attachment_ids=None,
     max_rounds=DEFAULT_MAX_TOOL_ROUNDS,
     persist=True,
+    persist_intermediate_tools=False,
     append_user_message=True,
     tools_enabled=True,
     system_instruction=None,
@@ -326,46 +401,45 @@ def handle_user_message(
     active_instruction = system_instruction or BOOKING_SYSTEM_INSTRUCTION
 
     for _round in range(max(1, int(max_rounds))):
-        res = gemini_client.generate_chat_with_tools(
-            contents=contents,
-            tools=tools_payload,
-            system_instruction=active_instruction,
-            env=env,
-        )
-
-        if not res.get("ok"):
-            error_code = res.get("error_code") or "AI_ERROR"
+        try:
+            res = gemini_client.generate_chat_with_tools(
+                contents=contents,
+                tools=tools_payload,
+                system_instruction=active_instruction,
+                env=env,
+            )
+        except Exception as err:
             _logger.warning(
-                "Booking AI orchestrator fallback triggered: error_code=%s",
+                "Unexpected exception calling Gemini client: %s",
+                err.__class__.__name__,
+            )
+            return _trigger_fallback_handover(
+                env,
+                session,
+                "CLIENT_EXCEPTION",
+                cleaned_text,
+                tool_events,
+                new_messages,
+                side_effects,
+                persist=persist,
+                persist_intermediate_tools=persist_intermediate_tools,
+            )
+
+        if not isinstance(res, dict) or not res.get("ok"):
+            error_code = (
+                res.get("error_code") if isinstance(res, dict) else "INVALID_RESPONSE"
+            ) or "AI_ERROR"
+            return _trigger_fallback_handover(
+                env,
+                session,
                 error_code,
+                cleaned_text,
+                tool_events,
+                new_messages,
+                side_effects,
+                persist=persist,
+                persist_intermediate_tools=persist_intermediate_tools,
             )
-            new_messages.append(
-                {
-                    "role": "model",
-                    "content": FALLBACK_USER_MESSAGE,
-                    "model_parts_json": None,
-                }
-            )
-            if persist:
-                _persist_messages_to_session(env, session, new_messages)
-            _sync_session_booking_links(session, side_effects)
-            return {
-                "ok": False,
-                "fallback": True,
-                "reply": FALLBACK_USER_MESSAGE,
-                "text": FALLBACK_USER_MESSAGE,
-                "handover": True,
-                "escalate": True,
-                "escalate_reason": f"AI fallback ({error_code})",
-                "sentiment": None,
-                "model_parts": [],
-                "tool_calls": tool_events,
-                "tool_events": tool_events,
-                "new_messages": new_messages,
-                "draft_lead_id": side_effects["draft_lead_id"],
-                "draft_order_id": side_effects["draft_order_id"],
-                "error_code": error_code,
-            }
 
         model_parts = res.get("model_parts") or []
         model_parts_json = json.dumps(model_parts, ensure_ascii=False)
@@ -384,6 +458,10 @@ def handle_user_message(
         if not function_calls or not tools_enabled:
             if persist:
                 _persist_messages_to_session(env, session, new_messages)
+            elif persist_intermediate_tools and len(new_messages) > 1:
+                # PEAK-15 chat_controller.py persists the user turn before calling us and
+                # persists the final model/system turn afterwards; save intermediate tool turns here.
+                _persist_messages_to_session(env, session, new_messages[:-1])
             _sync_session_booking_links(session, side_effects)
             final_reply = reply_text or FALLBACK_USER_MESSAGE
             return {
@@ -437,34 +515,17 @@ def handle_user_message(
             }
         )
 
-    _logger.warning("Booking AI orchestrator reached max_rounds=%s without final text", max_rounds)
-    new_messages.append(
-        {
-            "role": "model",
-            "content": FALLBACK_USER_MESSAGE,
-            "model_parts_json": None,
-        }
+    return _trigger_fallback_handover(
+        env,
+        session,
+        "MAX_TOOL_ROUNDS",
+        cleaned_text,
+        tool_events,
+        new_messages,
+        side_effects,
+        persist=persist,
+        persist_intermediate_tools=persist_intermediate_tools,
     )
-    if persist:
-        _persist_messages_to_session(env, session, new_messages)
-    _sync_session_booking_links(session, side_effects)
-    return {
-        "ok": False,
-        "fallback": True,
-        "reply": FALLBACK_USER_MESSAGE,
-        "text": FALLBACK_USER_MESSAGE,
-        "handover": True,
-        "escalate": True,
-        "escalate_reason": "AI fallback (MAX_TOOL_ROUNDS)",
-        "sentiment": None,
-        "model_parts": [],
-        "tool_calls": tool_events,
-        "tool_events": tool_events,
-        "new_messages": new_messages,
-        "draft_lead_id": side_effects["draft_lead_id"],
-        "draft_order_id": side_effects["draft_order_id"],
-        "error_code": "MAX_TOOL_ROUNDS",
-    }
 
 
 def handle_chat_message(
@@ -475,7 +536,7 @@ def handle_chat_message(
     env=None,
     max_rounds=DEFAULT_MAX_TOOL_ROUNDS,
 ):
-    """PEAK-15 chat_controller.py adapter entrypoint (avoids duplicating saved user/model turns)."""
+    """PEAK-15 chat_controller.py adapter entrypoint (saves tool turns without duplicating user/final)."""
     resolved_env = env or (session.env if session is not None and hasattr(session, "env") else None)
     channel = (
         getattr(session, "channel", None)
@@ -498,6 +559,7 @@ def handle_chat_message(
         user_text=user_text,
         max_rounds=max_rounds,
         persist=False,
+        persist_intermediate_tools=session_already_has_user,
         append_user_message=not session_already_has_user,
         tools_enabled=not is_driver_channel,
         system_instruction=(

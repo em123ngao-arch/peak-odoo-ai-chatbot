@@ -29,6 +29,7 @@
         "data/fleet_sequence_data.xml",
         "data/fleet_ai_sequence_data.xml",
         "data/fleet_route_pricing_data.xml",
+        "data/mail_template_handover.xml",
         "views/fleet_trip_checklist_views.xml",
         "views/fleet_trip_views.xml",
         "views/fleet_route_pricing_views.xml",
