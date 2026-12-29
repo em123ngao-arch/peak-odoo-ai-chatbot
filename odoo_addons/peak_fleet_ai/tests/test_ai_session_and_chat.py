@@ -82,16 +82,23 @@ class TestAiSessionAndChat(TransactionCase):
                 "thoughtSignature": "sig_abc_123",
             }
         ]
-        mock_reply = {
+        tool_call_reply = {
             "ok": True,
             "fallback": False,
-            "text": "Xe 7 cho tuyen HCM-VT gia 3.500.000 VND.",
+            "text": "",
             "function_calls": [raw_parts[0]["functionCall"]],
             "model_parts": raw_parts,
         }
+        final_reply = {
+            "ok": True,
+            "fallback": False,
+            "text": "Xe 7 cho tuyen HCM-VT gia 3.500.000 VND.",
+            "function_calls": [],
+            "model_parts": [{"text": "Xe 7 cho tuyen HCM-VT gia 3.500.000 VND."}],
+        }
         with patch(
             "odoo.addons.peak_fleet_ai.services.gemini_client.generate_chat_with_tools",
-            return_value=mock_reply,
+            side_effect=[tool_call_reply, final_reply],
         ) as mock_call:
             res = process_chat_send(
                 self.env(user=self.user_sales),
@@ -99,15 +106,19 @@ class TestAiSessionAndChat(TransactionCase):
                 text="Cho hoi gia xe 7 cho di Vung Tau",
             )
             self.assertTrue(res["ok"])
-            self.assertEqual(mock_call.call_count, 1)
+            self.assertEqual(mock_call.call_count, 2)
 
-        model_msg = session.chat_message_ids.filtered(lambda m: m.sender_role == "model")
-        self.assertEqual(len(model_msg), 1)
-        self.assertEqual(json.loads(model_msg.model_parts_json), raw_parts)
+        model_msgs = session.chat_message_ids.sorted("id").filtered(
+            lambda m: m.sender_role == "model"
+        )
+        self.assertEqual(len(model_msgs), 2)
+        self.assertEqual(json.loads(model_msgs[0].model_parts_json), raw_parts)
+        self.assertIn("3.500.000", model_msgs[1].body)
 
         contents = session.get_gemini_contents()
+        self.assertEqual(contents[1]["role"], "model")
+        self.assertEqual(contents[1]["parts"][0]["thoughtSignature"], "sig_abc_123")
         self.assertEqual(contents[-1]["role"], "model")
-        self.assertEqual(contents[-1]["parts"][0]["thoughtSignature"], "sig_abc_123")
 
     def test_02_image_attachment_validation_and_storage(self):
         """Valid PNG is stored as ir.attachment; fake MIME / corrupt / oversized are rejected."""
@@ -345,7 +356,8 @@ class TestAiSessionAndChat(TransactionCase):
         with self.assertRaises(ValidationError):
             process_chat_send(self.env(user=self.user_sales), "not-an-int", text="Hello")
 
-        # Unexpected exception inside AI call triggers clean ORCHESTRATOR_ERROR handoff.
+        # Unexpected exception inside AI call triggers clean fallback handoff
+        # (CLIENT_EXCEPTION from PEAK-16 orchestrator or ORCHESTRATOR_ERROR from controller guard).
         with patch(
             "odoo.addons.peak_fleet_ai.services.gemini_client.generate_chat_with_tools",
             side_effect=RuntimeError("boom"),
@@ -357,5 +369,7 @@ class TestAiSessionAndChat(TransactionCase):
             )
         self.assertTrue(res["ok"])
         self.assertEqual(sess.state, "handoff")
-        err_msgs = sess.chat_message_ids.filtered(lambda m: m.error_code == "ORCHESTRATOR_ERROR")
+        err_msgs = sess.chat_message_ids.filtered(
+            lambda m: m.error_code in ("CLIENT_EXCEPTION", "ORCHESTRATOR_ERROR")
+        )
         self.assertEqual(len(err_msgs), 1)
