@@ -16,3 +16,11 @@ access_fleet_trip_suggest_wizard_dispatcher,Trip suggest wizard: Dispatcher full
 access_fleet_trip_suggest_wizard_manager,Trip suggest wizard: Manager full,fleet.trip.suggest.wizard,peak_fleet_ai.group_peak_fleet_manager,crud,
 access_fleet_trip_suggest_line_dispatcher,Trip suggest line: Dispatcher full,fleet.trip.suggest.line,peak_fleet_ai.group_peak_fleet_dispatcher,crud,
 access_fleet_trip_suggest_line_manager,Trip suggest line: Manager full,fleet.trip.suggest.line,peak_fleet_ai.group_peak_fleet_manager,crud,
+access_fleet_ai_session_driver,AI Session: Driver own driver sessions,fleet.ai.session,peak_fleet_ai.group_peak_fleet_driver,cru,"[('user_id', '=', user.id), ('channel', '=', 'driver')]"
+access_fleet_ai_session_sales,AI Session: Sales customer sessions,fleet.ai.session,peak_fleet_ai.group_peak_fleet_sales,cru,"[('channel', '=', 'customer')]"
+access_fleet_ai_session_dispatcher,AI Session: Dispatcher all sessions,fleet.ai.session,peak_fleet_ai.group_peak_fleet_dispatcher,cru,
+access_fleet_ai_session_manager,AI Session: Manager full,fleet.ai.session,peak_fleet_ai.group_peak_fleet_manager,crud,
+access_fleet_ai_message_driver,AI Message: Driver own driver messages,fleet.ai.message,peak_fleet_ai.group_peak_fleet_driver,cr,"[('session_id.user_id', '=', user.id), ('session_id.channel', '=', 'driver')]"
+access_fleet_ai_message_sales,AI Message: Sales customer messages,fleet.ai.message,peak_fleet_ai.group_peak_fleet_sales,cr,"[('session_id.channel', '=', 'customer')]"
+access_fleet_ai_message_dispatcher,AI Message: Dispatcher all messages,fleet.ai.message,peak_fleet_ai.group_peak_fleet_dispatcher,cr,
+access_fleet_ai_message_manager,AI Message: Manager full,fleet.ai.message,peak_fleet_ai.group_peak_fleet_manager,crud,

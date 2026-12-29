@@ -1,0 +1,207 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="peak_fleet_ai.ChatWidget">
+        <div class="peak_chat_root">
+            <!-- Left Sidebar -->
+            <aside class="peak_chat_sidebar">
+                <div class="peak_chat_sidebar_header">
+                    <h4 class="m-0">PEAK AI Chat</h4>
+                    <span class="peak_chat_user_badge" t-out="this.state.userName"/>
+                </div>
+
+                <!-- 2-Channel Switcher -->
+                <div class="peak_chat_channels" t-if="this.state.allowedChannels.length > 0">
+                    <button
+                        t-if="this.state.allowedChannels.includes('customer')"
+                        type="button"
+                        t-attf-class="peak_channel_btn {{ this.state.activeChannel === 'customer' ? 'is-active' : '' }}"
+                        t-on-click="() => this.switchChannel('customer')"
+                    >
+                        Khách hàng
+                    </button>
+                    <button
+                        t-if="this.state.allowedChannels.includes('driver')"
+                        type="button"
+                        t-attf-class="peak_channel_btn {{ this.state.activeChannel === 'driver' ? 'is-active' : '' }}"
+                        t-on-click="() => this.switchChannel('driver')"
+                    >
+                        Tài xế
+                    </button>
+                </div>
+
+                <!-- Optional Trip Picker for Driver -->
+                <div class="peak_chat_trip_picker" t-if="this.state.activeChannel === 'driver' and this.state.trips.length > 0">
+                    <select
+                        class="form-select form-select-sm"
+                        t-on-change="(ev) => (this.state.selectedTripId = ev.target.value)"
+                    >
+                        <option value="">-- Gắn chuyến (tùy chọn) --</option>
+                        <t t-foreach="this.state.trips" t-as="trip" t-key="trip.id">
+                            <option t-att-value="trip.id" t-out="trip.name"/>
+                        </t>
+                    </select>
+                </div>
+
+                <button type="button" class="btn btn-primary btn-sm peak_new_session_btn" t-on-click="this.createSession">
+                    + Phiên chat mới
+                </button>
+
+                <div class="peak_chat_session_list">
+                    <t t-if="this.state.sessions.length === 0">
+                        <div class="peak_empty_hint">Chưa có phiên hội thoại nào.</div>
+                    </t>
+                    <t t-foreach="this.state.sessions" t-as="sess" t-key="sess.id">
+                        <button
+                            type="button"
+                            t-attf-class="peak_session_item {{ this.state.activeSession and this.state.activeSession.id === sess.id ? 'is-selected' : '' }}"
+                            t-on-click="() => this.selectSession(sess.id)"
+                        >
+                            <div class="peak_session_top">
+                                <strong t-out="sess.name"/>
+                                <span
+                                    t-attf-class="peak_state_pill peak_state_{{ sess.state }}"
+                                    t-out="this.getStateLabel(sess.state)"
+                                />
+                            </div>
+                            <div class="peak_session_meta">
+                                <span t-out="sess.user_name"/>
+                                <span t-if="sess.trip_name"> · <t t-out="sess.trip_name"/></span>
+                            </div>
+                        </button>
+                    </t>
+                </div>
+            </aside>
+
+            <!-- Main Chat Pane -->
+            <main class="peak_chat_main">
+                <div class="peak_chat_error" t-if="this.state.errorBanner" t-out="this.state.errorBanner"/>
+
+                <t t-if="this.state.loading">
+                    <div class="peak_chat_placeholder">Đang tải hội thoại...</div>
+                </t>
+                <t t-elif="!this.state.activeSession">
+                    <div class="peak_chat_placeholder">
+                        <p class="mb-2">Chọn một phiên bên trái hoặc bấm <strong>+ Phiên chat mới</strong> để bắt đầu.</p>
+                    </div>
+                </t>
+                <t t-else="">
+                    <header class="peak_chat_header">
+                        <div>
+                            <strong t-out="this.state.activeSession.name"/>
+                            <span
+                                t-attf-class="peak_state_pill peak_state_{{ this.state.activeSession.state }} ms-2"
+                                t-out="this.getStateLabel(this.state.activeSession.state)"
+                            />
+                            <span class="text-muted ms-2" t-if="this.state.activeSession.trip_name" t-out="this.state.activeSession.trip_name"/>
+                            <span class="text-muted ms-2" t-if="this.state.activeSession.assigned_user_name">
+                                · Phụ trách: <t t-out="this.state.activeSession.assigned_user_name"/>
+                            </span>
+                        </div>
+                        <div class="peak_header_actions">
+                            <button
+                                t-if="this.state.activeSession.state === 'active'"
+                                type="button"
+                                class="btn btn-outline-warning btn-sm"
+                                t-on-click="this.escalateToHuman"
+                            >
+                                Chuyển nhân viên
+                            </button>
+                            <button
+                                t-if="this.state.isStaff and this.state.activeSession.state === 'handoff'"
+                                type="button"
+                                class="btn btn-outline-success btn-sm"
+                                t-on-click="this.resumeBot"
+                            >
+                                Mở lại AI Bot
+                            </button>
+                            <button
+                                t-if="this.state.isStaff and this.state.activeSession.state !== 'closed'"
+                                type="button"
+                                class="btn btn-outline-secondary btn-sm"
+                                t-on-click="this.closeSession"
+                            >
+                                Đóng phiên
+                            </button>
+                        </div>
+                    </header>
+
+                    <div class="peak_chat_messages">
+                        <t t-foreach="this.state.messages" t-as="msg" t-key="msg.id">
+                            <div t-if="msg.sender_role !== 'tool'" t-attf-class="peak_msg_row peak_role_{{ msg.sender_role }}">
+                                <div class="peak_msg_bubble">
+                                    <div class="peak_msg_author" t-out="msg.author_name"/>
+                                    <div class="peak_msg_body" t-if="msg.body" t-out="msg.body"/>
+                                    <div class="peak_msg_image" t-if="msg.attachment_url">
+                                        <a t-att-href="msg.attachment_url" target="_blank" rel="noopener">
+                                            <img t-att-src="msg.attachment_url" t-att-alt="msg.attachment_name"/>
+                                        </a>
+                                    </div>
+                                    <div class="peak_msg_err" t-if="msg.error_code">
+                                        Mã lỗi: <t t-out="msg.error_code"/>
+                                    </div>
+                                </div>
+                            </div>
+                        </t>
+                        <div class="peak_typing" t-if="this.state.sending">Đang xử lý tin nhắn...</div>
+                        <div t-ref="this.messagesEndRef"/>
+                    </div>
+
+                    <div class="peak_handoff_banner" t-if="this.state.activeSession.state === 'handoff'">
+                        AI đang tạm dừng để chờ nhân viên hỗ trợ. Tin nhắn mới vẫn được lưu vào lịch sử phiên.
+                    </div>
+
+                    <footer class="peak_chat_composer" t-if="this.state.activeSession.state !== 'closed'">
+                        <div class="peak_pending_preview" t-if="this.state.pendingImage">
+                            <img t-att-src="this.state.pendingImage.previewUrl" alt="preview"/>
+                            <span t-out="this.state.pendingImage.filename"/>
+                            <button type="button" class="btn btn-sm btn-link text-danger" t-on-click="this.clearPendingImage">Xóa</button>
+                        </div>
+                        <div class="peak_composer_row">
+                            <input
+                                type="file"
+                                class="d-none"
+                                accept="image/png,image/jpeg,image/webp"
+                                t-ref="this.fileInputRef"
+                                t-on-change="this.onFileChange"
+                            />
+                            <button
+                                type="button"
+                                class="btn btn-outline-secondary btn-sm"
+                                t-on-click="this.triggerFilePicker"
+                                t-att-disabled="this.state.sending"
+                            >
+                                Đính kèm ảnh
+                            </button>
+                            <textarea
+                                rows="2"
+                                class="form-control peak_composer_input"
+                                t-att-placeholder="this.state.isStaff and this.state.activeSession.state === 'handoff' ? 'Nhập phản hồi nhân viên (Enter gửi với vai trò Nhân viên)...' : 'Nhập tin nhắn (Enter để gửi, Shift+Enter xuống dòng)...'"
+                                t-att-value="this.state.draftText"
+                                t-on-input="this.onDraftInput"
+                                t-on-keydown="this.onKeyDown"
+                                t-att-disabled="this.state.sending"
+                            />
+                            <button
+                                t-if="this.state.isStaff and this.state.activeSession.state === 'handoff'"
+                                type="button"
+                                class="btn btn-warning btn-sm"
+                                t-on-click="this.sendStaffReply"
+                                t-att-disabled="this.state.sending"
+                            >
+                                Nhân viên trả lời
+                            </button>
+                            <button
+                                type="button"
+                                class="btn btn-primary btn-sm"
+                                t-on-click="this.sendMessage"
+                                t-att-disabled="this.state.sending"
+                            >
+                                Gửi
+                            </button>
+                        </div>
+                    </footer>
+                </t>
+            </main>
+        </div>
+    </t>
+</templates>
