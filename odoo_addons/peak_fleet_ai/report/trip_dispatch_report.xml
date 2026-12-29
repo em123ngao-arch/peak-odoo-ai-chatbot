@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- PEAK-17.5 (PEAK-49): Inherit standard Odoo Sale Order QWeb PDF report -->
+    <template id="report_saleorder_document_peak_fleet" inherit_id="sale.report_saleorder_document">
+        <xpath expr="//div[@id='informations']" position="after">
+            <div t-if="doc.peak_route_pricing_id or doc.peak_seat_class or doc.peak_trip_id"
+                 class="mt-3 mb-4 p-3 border rounded" id="peak_fleet_booking_info">
+                <h4 class="mb-2">Thông tin Chuyến xe &amp; Đặt cọc — PEAK Fleet</h4>
+                <table class="table table-sm mb-2">
+                    <tbody>
+                        <tr>
+                            <th>Mã chuyến xe</th>
+                            <td><span t-field="doc.peak_trip_id.name"/></td>
+                            <th>Trạng thái cọc</th>
+                            <td><span t-field="doc.peak_deposit_state"/></td>
+                        </tr>
+                        <tr>
+                            <th>Tuyến đường</th>
+                            <td>
+                                <span t-field="doc.peak_route_name_snapshot"/>
+                                <t t-if="doc.peak_route_code_snapshot">
+                                    (<span t-field="doc.peak_route_code_snapshot"/>)
+                                </t>
+                            </td>
+                            <th>Hạng xe / Loại chuyến</th>
+                            <td>
+                                <span t-field="doc.peak_seat_class"/> · <span t-field="doc.peak_trip_type"/>
+                            </td>
+                        </tr>
+                        <tr>
+                            <th>Thời gian đi</th>
+                            <td><span t-field="doc.peak_start_datetime"/></td>
+                            <th>Thời gian về</th>
+                            <td><span t-field="doc.peak_end_datetime"/></td>
+                        </tr>
+                        <tr>
+                            <th>Điểm đón</th>
+                            <td><span t-field="doc.peak_pickup_location"/></td>
+                            <th>Điểm trả</th>
+                            <td><span t-field="doc.peak_dropoff_location"/></td>
+                        </tr>
+                        <tr>
+                            <th>Định mức km / giờ</th>
+                            <td>
+                                <span t-field="doc.peak_included_km_snapshot"/> km /
+                                <span t-field="doc.peak_included_hours_snapshot"/> giờ
+                            </td>
+                            <th>Đơn giá vượt km / giờ</th>
+                            <td>
+                                <span t-field="doc.peak_extra_km_price_snapshot"/> /km ·
+                                <span t-field="doc.peak_extra_hour_price_snapshot"/> /giờ
+                            </td>
+                        </tr>
+                        <tr>
+                            <th>Giá hợp đồng (Snapshot)</th>
+                            <td>
+                                <span t-if="doc.peak_contract_price_snapshot" t-field="doc.peak_contract_price_snapshot"/>
+                                <span t-else="" t-field="doc.peak_base_price_snapshot"/>
+                            </td>
+                            <th>Tiền cọc (<span t-field="doc.peak_deposit_percent_snapshot"/>%)</th>
+                            <td>
+                                <strong><span t-field="doc.peak_deposit_amount"/></strong>
+                                <t t-if="doc.peak_confirmed_deposit_at">
+                                    <br/><small>Chốt lúc: <span t-field="doc.peak_confirmed_deposit_at"/></small>
+                                </t>
+                            </td>
+                        </tr>
+                        <tr t-if="doc.peak_deposit_state == 'cancelled'">
+                            <th>Tiền hoàn cọc</th>
+                            <td><strong><span t-field="doc.peak_refund_amount"/></strong></td>
+                            <th>Lý do hủy</th>
+                            <td><span t-field="doc.peak_cancel_reason"/></td>
+                        </tr>
+                    </tbody>
+                </table>
+                <p class="mb-1 small" t-if="doc.peak_toll_note_snapshot">
+                    <strong>Ghi chú cầu đường / BOT:</strong>
+                    <span t-field="doc.peak_toll_note_snapshot"/>
+                </p>
+                <p class="mb-0 small text-muted">
+                    <strong>Chính sách hủy &amp; hoàn cọc (BR-04):</strong>
+                    Trước &gt;= 7 ngày hoàn 100%; từ 48 giờ đến dưới 7 ngày hoàn 50%; dưới 48 giờ hoàn 0%.
+                </p>
+            </div>
+        </xpath>
+    </template>
+</odoo>

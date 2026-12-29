@@ -371,6 +371,8 @@ def check_vehicle_availability(
         ("end_datetime", ">", req_start_utc - buffer_delta),
     ])
 
+    # Keep active trips assigned to maintenance-locked vehicles inside occupied_slots
+    # so the remaining healthy pool covers displaced bookings (anti-overbook, aligned with PR #26).
     occupied_slots = 0
     for trip in candidates:
         trip_seat = trip.seat_capacity_snapshot or (
