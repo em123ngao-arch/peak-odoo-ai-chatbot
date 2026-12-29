@@ -724,3 +724,59 @@ class TestAIOrchestratorMock(TransactionCase):
         )
         self.assertFalse(res_round["has_empty_return_option"])
         self.assertEqual(res_round["empty_return_matches"], [])
+
+        # Cross-year sort check: 31/12/2026 23:00 VN must come BEFORE 01/01/2027 01:00 VN
+        veh2 = self.env["fleet.vehicle"].create({
+            "model_id": vehicle.model_id.id,
+            "license_plate": "51B-999.42",
+            "peak_seat_class": "16",
+            "driver_employee_id": driver.id,
+        })
+        drv2 = self.env["hr.employee"].create({
+            "name": "PEAK42 Second Driver",
+            "tz": "Asia/Saigon",
+        })
+        trip_2027 = self.env["fleet.trip"].create({
+            "partner_id": secret_customer.id,
+            "vehicle_id": veh2.id,
+            "driver_employee_id": drv2.id,
+            "seat_capacity_snapshot": "16",
+            "route_code_snapshot": "HCM-VUNGTAU",
+            "route_name_snapshot": "Ho Chi Minh City - Vung Tau",
+            "pickup_location": "Quận 1, TP.HCM",
+            "dropoff_location": "Bãi Sau, Vũng Tàu",
+            "trip_type": "one_way",
+            "empty_return_available": True,
+            "start_datetime": "2026-12-31 14:00:00",
+            "end_datetime": "2026-12-31 18:00:00",  # 01/01/2027 01:00 VN
+            "state": "confirmed",
+        })
+        trip_2026 = self.env["fleet.trip"].create({
+            "partner_id": secret_customer.id,
+            "vehicle_id": vehicle.id,
+            "driver_employee_id": driver.id,
+            "seat_capacity_snapshot": "16",
+            "route_code_snapshot": "HCM-VUNGTAU",
+            "route_name_snapshot": "Ho Chi Minh City - Vung Tau",
+            "pickup_location": "Quận 1, TP.HCM",
+            "dropoff_location": "Bãi Sau, Vũng Tàu",
+            "trip_type": "one_way",
+            "empty_return_available": True,
+            "start_datetime": "2026-12-31 12:00:00",
+            "end_datetime": "2026-12-31 16:00:00",  # 31/12/2026 23:00 VN
+            "state": "confirmed",
+        })
+        res_nye = ai_tools_booking.check_vehicle_availability(
+            self.env,
+            seat_type="16",
+            start_dt="2027-01-01 01:00",
+            end_dt="2027-01-01 05:00",
+            trip_type="one_way",
+            route_code="Vũng Tàu",
+        )
+        self.assertEqual(
+            [m["trip_code"] for m in res_nye["empty_return_matches"]],
+            [trip_2026.name, trip_2027.name],
+        )
+        self.assertEqual(res_nye["empty_return_matches"][0]["available_from_vn"], "31/12/2026 23:00")
+        self.assertEqual(res_nye["empty_return_matches"][1]["available_from_vn"], "01/01/2027 01:00")

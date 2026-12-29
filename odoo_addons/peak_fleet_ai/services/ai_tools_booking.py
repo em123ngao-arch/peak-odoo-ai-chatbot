@@ -278,18 +278,22 @@ def _find_empty_return_matches(
             ):
                 route_matched = True
 
-        matches.append({
-            "trip_code": trip.name,
-            "seat_class": trip_seat,
-            "available_from_vn": _format_utc_naive_to_vn_str(trip.end_datetime),
-            "return_from_area": trip.dropoff_location or "",
-            "return_to_area": trip.pickup_location or "",
-            "route_matched": route_matched,
-            "priority_note": "Xe tiện chuyến chiều về rỗng — ưu tiên giới thiệu cho khách.",
-        })
+        matches.append((
+            not route_matched,
+            trip.end_datetime,
+            {
+                "trip_code": trip.name,
+                "seat_class": trip_seat,
+                "available_from_vn": _format_utc_naive_to_vn_str(trip.end_datetime),
+                "return_from_area": trip.dropoff_location or "",
+                "return_to_area": trip.pickup_location or "",
+                "route_matched": route_matched,
+                "priority_note": "Xe tiện chuyến chiều về rỗng — ưu tiên giới thiệu cho khách.",
+            },
+        ))
 
-    matches.sort(key=lambda m: (not m["route_matched"], m["available_from_vn"]))
-    return matches
+    matches.sort(key=lambda item: (item[0], item[1]))
+    return [item[2] for item in matches]
 
 
 def _get_turnaround_buffer_minutes(env):
@@ -426,14 +430,20 @@ def _ensure_booking_write_access(env):
 
 
 def _get_or_create_charter_service_product(env):
-    """Return reusable service product for charter quotation lines."""
+    """Return reusable service product for charter quotation lines (aligned with PEAK-17)."""
+    SaleOrder = env["sale.order"]
+    if hasattr(SaleOrder, "_get_or_create_charter_service_product"):
+        return SaleOrder._get_or_create_charter_service_product()
     Product = env["product.product"].sudo()
-    product = Product.search([("default_code", "=", "PEAK_CHARTER_SERVICE")], limit=1)
+    product = Product.search(
+        [("default_code", "in", ("PEAK-CHARTER-SVC", "PEAK_CHARTER_SERVICE")), ("type", "=", "service")],
+        limit=1,
+    )
     if product:
         return product
     return Product.create({
-        "name": "Dịch vụ thuê xe hợp đồng PEAK",
-        "default_code": "PEAK_CHARTER_SERVICE",
+        "name": "PEAK Charter Transport Service",
+        "default_code": "PEAK-CHARTER-SVC",
         "type": "service",
         "sale_ok": True,
         "purchase_ok": False,
