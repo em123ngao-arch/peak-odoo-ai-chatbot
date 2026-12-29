@@ -12,6 +12,17 @@ ALLOWED_STAFF_GROUPS = (
     "peak_fleet_ai.group_peak_fleet_dispatcher",
     "peak_fleet_ai.group_peak_fleet_manager",
 )
+DRIVER_ALLOWED_SESSION_WRITE_FIELDS = frozenset({
+    "last_message_at",
+    "trip_id",
+})
+DRIVER_ESCALATE_ALLOWED_FIELDS = frozenset({
+    "state",
+    "bot_paused",
+    "handoff_reason",
+    "sentiment",
+    "assigned_user_id",
+})
 
 
 class FleetAiSession(models.Model):
@@ -164,6 +175,35 @@ class FleetAiSession(models.Model):
         user = self.env.user
         return any(user.has_group(xmlid) for xmlid in ALLOWED_STAFF_GROUPS)
 
+    def _is_driver_only(self):
+        if self.env.su:
+            return False
+        return (
+            self.env.user.has_group("peak_fleet_ai.group_peak_fleet_driver")
+            and not self._is_staff_user()
+        )
+
+    def write(self, vals):
+        if self._is_driver_only():
+            if (
+                self.env.context.get("_peak_driver_escalate")
+                and set(vals) <= DRIVER_ESCALATE_ALLOWED_FIELDS
+                and vals.get("state") == "handoff"
+                and vals.get("bot_paused") is True
+            ):
+                return super().write(vals)
+            disallowed = set(vals) - DRIVER_ALLOWED_SESSION_WRITE_FIELDS
+            if disallowed:
+                raise AccessError(
+                    _("Drivers are not allowed to modify restricted chat session fields: %s")
+                    % (", ".join(sorted(disallowed)),)
+                )
+            if vals.get("trip_id"):
+                trip = self.env["fleet.trip"].browse(int(vals["trip_id"])).exists()
+                if trip:
+                    trip.check_access("read")
+        return super().write(vals)
+
     def _find_handoff_assignee(self):
         self.ensure_one()
         if self.assigned_user_id:
@@ -195,7 +235,7 @@ class FleetAiSession(models.Model):
             assignee = rec._find_handoff_assignee()
             if assignee and not rec.assigned_user_id:
                 vals["assigned_user_id"] = assignee.id
-            rec.write(vals)
+            rec.with_context(_peak_driver_escalate=True).write(vals)
 
             rec.sudo().activity_schedule(
                 "mail.mail_activity_data_todo",
@@ -263,10 +303,10 @@ class FleetAiSession(models.Model):
         return msg
 
     def get_gemini_contents(self, limit=20):
-        """Build Gemini REST `contents` list while preserving raw thoughtSignature parts."""
+        """Build Gemini REST `contents` list preserving thoughtSignature, staff & tool turns."""
         self.ensure_one()
         recent = self.chat_message_ids.filtered(
-            lambda m: m.sender_role in ("user", "model")
+            lambda m: m.sender_role in ("user", "model", "staff", "tool")
         ).sorted(lambda m: (m.create_date or fields.Datetime.now(), m.id))
         if limit and len(recent) > limit:
             recent = recent[-limit:]
@@ -290,6 +330,25 @@ class FleetAiSession(models.Model):
                 if not parts:
                     parts = [{"text": msg.body or ""}]
                 contents.append({"role": "model", "parts": parts})
+            elif msg.sender_role == "staff":
+                staff_text = (msg.body or "").strip()
+                if staff_text:
+                    contents.append({
+                        "role": "model",
+                        "parts": [{"text": f"[Nhân viên hỗ trợ]: {staff_text}"}],
+                    })
+            elif msg.sender_role == "tool":
+                parts = None
+                if msg.model_parts_json:
+                    try:
+                        parsed = json.loads(msg.model_parts_json)
+                        if isinstance(parsed, list) and parsed:
+                            parts = parsed
+                    except (ValueError, TypeError):
+                        parts = None
+                if not parts:
+                    parts = [{"text": msg.body or "{}"}]
+                contents.append({"role": "user", "parts": parts})
             else:
                 parts = []
                 if msg.body:
@@ -363,6 +422,7 @@ class FleetAiMessage(models.Model):
         [
             ("user", "User"),
             ("model", "AI Assistant"),
+            ("tool", "Tool Result"),
             ("staff", "Staff"),
             ("system", "System"),
         ],
@@ -405,7 +465,15 @@ class FleetAiMessage(models.Model):
             "author_name": (
                 "PEAK AI"
                 if self.sender_role == "model"
-                else ("System" if self.sender_role == "system" else (self.author_user_id.name or ""))
+                else (
+                    "System"
+                    if self.sender_role == "system"
+                    else (
+                        "Tool Result"
+                        if self.sender_role == "tool"
+                        else (self.author_user_id.name or "")
+                    )
+                )
             ),
             "body": self.body or "",
             "attachment_id": att.id if att else False,

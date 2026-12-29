@@ -89,32 +89,68 @@ def validate_and_store_image(env, session, image_base64, mime_type=None, filenam
     return attachment, raw_bytes, detected_mime
 
 
-def _call_orchestrator_or_gemini(env, session, user_text, image_bytes=None, mime_type=None):
-    """Use PEAK-16 ai_orchestrator when available, otherwise call gemini_client directly."""
+def _parse_int_id(value, field_label="ID"):
     try:
-        orchestrator = importlib.import_module(
-            "odoo.addons.peak_fleet_ai.services.ai_orchestrator"
-        )
-    except ModuleNotFoundError:
-        orchestrator = None
+        parsed = int(value)
+    except (TypeError, ValueError) as exc:
+        raise ValidationError(_("Invalid %s.") % field_label) from exc
+    if parsed <= 0:
+        raise ValidationError(_("Invalid %s.") % field_label)
+    return parsed
 
-    if orchestrator is not None and hasattr(orchestrator, "handle_chat_message"):
-        return orchestrator.handle_chat_message(
-            session=session,
-            user_text=user_text,
-            image_bytes=image_bytes,
-            mime_type=mime_type,
-        )
 
-    system_prompt = (
-        DRIVER_SYSTEM_PROMPT if session.channel == "driver" else CUSTOMER_SYSTEM_PROMPT
-    )
-    contents = session.get_gemini_contents(limit=20)
-    return gemini_client.generate_chat_with_tools(
-        contents=contents,
-        system_instruction=system_prompt,
-        env=env,
-    )
+def _call_orchestrator_or_gemini(
+    env, session, user_text, image_bytes=None, mime_type=None, attachment_ids=None
+):
+    """Use PEAK-16 ai_orchestrator when available (supports both adapters), else gemini_client."""
+    try:
+        try:
+            orchestrator = importlib.import_module(
+                "odoo.addons.peak_fleet_ai.services.ai_orchestrator"
+            )
+        except ModuleNotFoundError:
+            orchestrator = None
+
+        if orchestrator is not None and hasattr(orchestrator, "handle_chat_message"):
+            return orchestrator.handle_chat_message(
+                session=session,
+                user_text=user_text,
+                image_bytes=image_bytes,
+                mime_type=mime_type,
+                env=env,
+            )
+        if orchestrator is not None and hasattr(orchestrator, "handle_user_message"):
+            return orchestrator.handle_user_message(
+                env,
+                session=session,
+                user_text=user_text,
+                attachment_ids=attachment_ids,
+                persist=False,
+                append_user_message=False,
+                image_bytes=image_bytes,
+                mime_type=mime_type,
+            )
+
+        system_prompt = (
+            DRIVER_SYSTEM_PROMPT if session.channel == "driver" else CUSTOMER_SYSTEM_PROMPT
+        )
+        contents = session.get_gemini_contents(limit=20)
+        return gemini_client.generate_chat_with_tools(
+            contents=contents,
+            system_instruction=system_prompt,
+            env=env,
+        )
+    except Exception as exc:
+        _logger.exception(
+            "PEAK AI unexpected orchestrator error on session=%s: %s",
+            session.name,
+            exc.__class__.__name__,
+        )
+        return {
+            "ok": False,
+            "fallback": True,
+            "error_code": "ORCHESTRATOR_ERROR",
+        }
 
 
 def _friendly_error_message(error_code):
@@ -124,6 +160,7 @@ def _friendly_error_message(error_code):
         "RATE_LIMIT": "Hệ thống AI đang quá tải tạm thời (giới hạn lượt gọi). Đã chuyển phiên sang nhân viên hỗ trợ.",
         "TIMEOUT": "Hệ thống AI phản hồi quá chậm. Đã chuyển phiên sang nhân viên hỗ trợ.",
         "NETWORK_ERROR": "Không thể kết nối tới dịch vụ AI lúc này. Đã chuyển phiên sang nhân viên hỗ trợ.",
+        "ORCHESTRATOR_ERROR": "Trợ lý AI gặp sự cố xử lý nội bộ. Đã chuyển phiên sang nhân viên hỗ trợ.",
     }
     return mapping.get(
         error_code,
@@ -133,10 +170,11 @@ def _friendly_error_message(error_code):
 
 def process_chat_send(env, session_id, text=None, image_base64=None, mime_type=None, filename=None):
     """Shared controller/service logic for sending a chat message (testable via TransactionCase)."""
-    session = env["fleet.ai.session"].browse(int(session_id)).exists()
+    parsed_session_id = _parse_int_id(session_id, "session_id")
+    session = env["fleet.ai.session"].browse(parsed_session_id).exists()
     if not session:
         raise ValidationError(_("Chat session not found."))
-    session.check_access("read")
+    session.check_access("write")
     if session.state == "closed":
         raise ValidationError(_("This chat session is closed. Please start a new session."))
 
@@ -164,9 +202,18 @@ def process_chat_send(env, session_id, text=None, image_base64=None, mime_type=N
             "messages": [m.to_widget_dict() for m in session.chat_message_ids],
         }
 
+    attachment_ids = [attachment.id] if attachment else None
     result = _call_orchestrator_or_gemini(
-        env, session, clean_text, image_bytes=raw_bytes, mime_type=detected_mime
+        env,
+        session,
+        clean_text,
+        image_bytes=raw_bytes,
+        mime_type=detected_mime,
+        attachment_ids=attachment_ids,
     )
+    if not isinstance(result, dict):
+        result = {"ok": False, "fallback": True, "error_code": "INVALID_ORCHESTRATOR_RESPONSE"}
+
     if result.get("ok"):
         reply_text = (result.get("reply") or result.get("text") or "").strip()
         model_parts = result.get("model_parts")
@@ -179,8 +226,13 @@ def process_chat_send(env, session_id, text=None, image_base64=None, mime_type=N
             "model_parts_json": json.dumps(model_parts, ensure_ascii=False) if model_parts else False,
             "tool_calls_json": json.dumps(tool_calls, ensure_ascii=False) if tool_calls else False,
         })
-        session.write({"last_message_at": fields.Datetime.now()})
-        if result.get("escalate"):
+        update_vals = {"last_message_at": fields.Datetime.now()}
+        if result.get("draft_lead_id") and not session.lead_id:
+            update_vals["lead_id"] = result["draft_lead_id"]
+        if result.get("draft_order_id") and not session.sale_order_id:
+            update_vals["sale_order_id"] = result["draft_order_id"]
+        session.sudo().write(update_vals)
+        if result.get("escalate") and session.state != "handoff":
             session.action_escalate_to_human(
                 reason=result.get("escalate_reason") or "AI escalated conversation to staff.",
                 sentiment=result.get("sentiment"),
@@ -218,16 +270,14 @@ class PeakAiChatController(http.Controller):
 
     def _allowed_channels(self, env):
         user = env.user
-        is_staff = env.su or any(
-            user.has_group(xmlid)
-            for xmlid in (
-                "peak_fleet_ai.group_peak_fleet_sales",
-                "peak_fleet_ai.group_peak_fleet_dispatcher",
-                "peak_fleet_ai.group_peak_fleet_manager",
-            )
-        )
-        if is_staff:
+        if (
+            env.su
+            or user.has_group("peak_fleet_ai.group_peak_fleet_dispatcher")
+            or user.has_group("peak_fleet_ai.group_peak_fleet_manager")
+        ):
             return ["customer", "driver"], True
+        if user.has_group("peak_fleet_ai.group_peak_fleet_sales"):
+            return ["customer"], True
         if user.has_group("peak_fleet_ai.group_peak_fleet_driver"):
             return ["driver"], False
         return [], False
@@ -287,7 +337,7 @@ class PeakAiChatController(http.Controller):
             "user_id": env.user.id,
         }
         if trip_id and target_channel == "driver":
-            trip = env["fleet.trip"].browse(int(trip_id)).exists()
+            trip = env["fleet.trip"].browse(_parse_int_id(trip_id, "trip_id")).exists()
             if trip:
                 trip.check_access("read")
                 vals["trip_id"] = trip.id
@@ -309,7 +359,7 @@ class PeakAiChatController(http.Controller):
     @http.route("/peak_fleet_ai/chat/session/messages", type="jsonrpc", auth="user")
     def get_messages(self, session_id):
         env = request.env
-        session = env["fleet.ai.session"].browse(int(session_id)).exists()
+        session = env["fleet.ai.session"].browse(_parse_int_id(session_id, "session_id")).exists()
         if not session:
             raise ValidationError(_("Chat session not found."))
         session.check_access("read")
@@ -329,10 +379,14 @@ class PeakAiChatController(http.Controller):
             filename=filename,
         )
 
-    @http.route("/peak_fleet_ai/chat/handoff", type="jsonrpc", auth="user")
+    @http.route(
+        ["/peak_fleet_ai/chat/handoff", "/peak_fleet_ai/chat/handover"],
+        type="jsonrpc",
+        auth="user",
+    )
     def handoff_session(self, session_id, reason=None, sentiment=None):
         env = request.env
-        session = env["fleet.ai.session"].browse(int(session_id)).exists()
+        session = env["fleet.ai.session"].browse(_parse_int_id(session_id, "session_id")).exists()
         if not session:
             raise ValidationError(_("Chat session not found."))
         session.check_access("write")
@@ -349,7 +403,7 @@ class PeakAiChatController(http.Controller):
     @http.route("/peak_fleet_ai/chat/staff_reply", type="jsonrpc", auth="user")
     def staff_reply(self, session_id, text):
         env = request.env
-        session = env["fleet.ai.session"].browse(int(session_id)).exists()
+        session = env["fleet.ai.session"].browse(_parse_int_id(session_id, "session_id")).exists()
         if not session:
             raise ValidationError(_("Chat session not found."))
         session.action_post_staff_reply(text)
@@ -362,7 +416,7 @@ class PeakAiChatController(http.Controller):
     @http.route("/peak_fleet_ai/chat/resume_bot", type="jsonrpc", auth="user")
     def resume_bot(self, session_id):
         env = request.env
-        session = env["fleet.ai.session"].browse(int(session_id)).exists()
+        session = env["fleet.ai.session"].browse(_parse_int_id(session_id, "session_id")).exists()
         if not session:
             raise ValidationError(_("Chat session not found."))
         session.action_resume_bot()
@@ -375,7 +429,7 @@ class PeakAiChatController(http.Controller):
     @http.route("/peak_fleet_ai/chat/close", type="jsonrpc", auth="user")
     def close_session(self, session_id):
         env = request.env
-        session = env["fleet.ai.session"].browse(int(session_id)).exists()
+        session = env["fleet.ai.session"].browse(_parse_int_id(session_id, "session_id")).exists()
         if not session:
             raise ValidationError(_("Chat session not found."))
         session.action_close_session()

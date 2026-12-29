@@ -127,7 +127,7 @@
 
                     <div class="peak_chat_messages">
                         <t t-foreach="this.state.messages" t-as="msg" t-key="msg.id">
-                            <div t-attf-class="peak_msg_row peak_role_{{ msg.sender_role }}">
+                            <div t-if="msg.sender_role !== 'tool'" t-attf-class="peak_msg_row peak_role_{{ msg.sender_role }}">
                                 <div class="peak_msg_bubble">
                                     <div class="peak_msg_author" t-out="msg.author_name"/>
                                     <div class="peak_msg_body" t-if="msg.body" t-out="msg.body"/>
@@ -175,7 +175,7 @@
                             <textarea
                                 rows="2"
                                 class="form-control peak_composer_input"
-                                placeholder="Nhập tin nhắn (Enter để gửi, Shift+Enter xuống dòng)..."
+                                t-att-placeholder="this.state.isStaff and this.state.activeSession.state === 'handoff' ? 'Nhập phản hồi nhân viên (Enter gửi với vai trò Nhân viên)...' : 'Nhập tin nhắn (Enter để gửi, Shift+Enter xuống dòng)...'"
                                 t-att-value="this.state.draftText"
                                 t-on-input="this.onDraftInput"
                                 t-on-keydown="this.onKeyDown"

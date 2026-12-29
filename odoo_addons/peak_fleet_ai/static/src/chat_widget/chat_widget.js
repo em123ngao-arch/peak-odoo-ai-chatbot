@@ -173,7 +173,11 @@ export class PeakChatWidget extends Component {
     onKeyDown(ev) {
         if (ev.key === "Enter" && !ev.shiftKey) {
             ev.preventDefault();
-            this.sendMessage();
+            if (this.state.isStaff && this.state.activeSession?.state === "handoff") {
+                this.sendStaffReply();
+            } else {
+                this.sendMessage();
+            }
         }
     }
 

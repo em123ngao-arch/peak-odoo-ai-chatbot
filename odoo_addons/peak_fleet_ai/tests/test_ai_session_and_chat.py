@@ -9,6 +9,7 @@ from odoo.tests.common import TransactionCase
 
 from odoo.addons.peak_fleet_ai.controllers.chat_controller import (
     MAX_IMAGE_BYTES,
+    PeakAiChatController,
     process_chat_send,
     validate_and_store_image,
 )
@@ -256,3 +257,105 @@ class TestAiSessionAndChat(TransactionCase):
         sess_cust.with_user(self.user_manager).action_close_session()
         self.assertEqual(sess_cust.state, "closed")
         sess_a.with_user(self.user_manager).unlink()
+
+    def test_06_allowed_channels_sales_driver_dispatcher_manager(self):
+        """Sales sees only customer channel; Driver only driver; Dispatcher & Manager see both."""
+        ctrl = PeakAiChatController()
+        self.assertEqual(
+            ctrl._allowed_channels(self.env(user=self.user_sales)),
+            (["customer"], True),
+        )
+        self.assertEqual(
+            ctrl._allowed_channels(self.env(user=self.user_driver_a)),
+            (["driver"], False),
+        )
+        self.assertEqual(
+            ctrl._allowed_channels(self.env(user=self.user_dispatcher)),
+            (["customer", "driver"], True),
+        )
+        self.assertEqual(
+            ctrl._allowed_channels(self.env(user=self.user_manager)),
+            (["customer", "driver"], True),
+        )
+
+    def test_07_driver_session_write_guard_and_send_write_check(self):
+        """Drivers cannot overwrite bot_paused, state, assigned_user_id, lead_id, sale_order_id, or token."""
+        sess = self.env["fleet.ai.session"].with_user(self.user_driver_a).create({
+            "channel": "driver",
+        })
+        sess.with_user(self.user_driver_a).action_escalate_to_human(reason="Can dieu phoi")
+        self.assertEqual(sess.state, "handoff")
+        self.assertTrue(sess.bot_paused)
+
+        for restricted in (
+            {"bot_paused": False},
+            {"state": "active"},
+            {"assigned_user_id": self.user_driver_a.id},
+            {"lead_id": False},
+            {"sale_order_id": False},
+            {"user_id": self.user_sales.id},
+            {"channel": "customer"},
+            {"session_token": "tampered"},
+        ):
+            with self.assertRaises(AccessError):
+                sess.with_user(self.user_driver_a).write(restricted)
+
+        # Direct send on another driver's session is rejected by write access check.
+        with self.assertRaises(AccessError):
+            process_chat_send(
+                self.env(user=self.user_driver_b),
+                sess.id,
+                text="Unauthorized message",
+            )
+
+    def test_08_staff_and_tool_history_replay_and_orchestrator_exception(self):
+        """Staff/tool turns replay cleanly in get_gemini_contents(), invalid IDs & orchestrator errors fall back cleanly."""
+        sess = self.env["fleet.ai.session"].with_user(self.user_sales).create({
+            "channel": "customer",
+        })
+        tool_parts = [{"functionResponse": {"name": "get_route_price", "response": {"price": 3500000}}}]
+        self.env["fleet.ai.message"].sudo().create({
+            "session_id": sess.id,
+            "sender_role": "tool",
+            "body": json.dumps(tool_parts),
+            "model_parts_json": json.dumps(tool_parts),
+        })
+        sess.with_user(self.user_sales).action_escalate_to_human(reason="Test staff context")
+        sess.with_user(self.user_sales).action_post_staff_reply("Gia uu dai 3.400.000 VND nhe.")
+        sess.with_user(self.user_sales).action_resume_bot()
+
+        contents = sess.get_gemini_contents()
+        self.assertTrue(
+            any(
+                c["role"] == "user"
+                and isinstance(c["parts"][0], dict)
+                and "functionResponse" in c["parts"][0]
+                for c in contents
+            )
+        )
+        self.assertTrue(
+            any(
+                c["role"] == "model"
+                and "[Nhân viên hỗ trợ]: Gia uu dai 3.400.000 VND nhe." in c["parts"][0].get("text", "")
+                for c in contents
+            )
+        )
+
+        # Invalid session_id raises clean ValidationError instead of ValueError.
+        with self.assertRaises(ValidationError):
+            process_chat_send(self.env(user=self.user_sales), "not-an-int", text="Hello")
+
+        # Unexpected exception inside AI call triggers clean ORCHESTRATOR_ERROR handoff.
+        with patch(
+            "odoo.addons.peak_fleet_ai.services.gemini_client.generate_chat_with_tools",
+            side_effect=RuntimeError("boom"),
+        ):
+            res = process_chat_send(
+                self.env(user=self.user_sales),
+                sess.id,
+                text="Trigger unexpected error",
+            )
+        self.assertTrue(res["ok"])
+        self.assertEqual(sess.state, "handoff")
+        err_msgs = sess.chat_message_ids.filtered(lambda m: m.error_code == "ORCHESTRATOR_ERROR")
+        self.assertEqual(len(err_msgs), 1)
