@@ -38,7 +38,7 @@
                         type="object"
                         class="btn-primary"
                         groups="peak_fleet_ai.group_peak_fleet_sales,peak_fleet_ai.group_peak_fleet_manager"
-                        invisible="peak_deposit_state != 'unpaid' or not peak_seat_class"/>
+                        invisible="peak_deposit_state != 'unpaid' or not peak_seat_class or state == 'cancel'"/>
                 <button name="action_switch_to_outbound_partner"
                         string="Switch to Outbound Partner"
                         type="object"

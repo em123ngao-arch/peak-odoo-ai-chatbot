@@ -423,27 +423,107 @@ class SaleOrderPeakExt(models.Model):
                         })]
         return super().create(vals_list)
 
+    def _find_charter_order_line(self):
+        """Return the single charter service order_line synced with PEAK pricing snapshot."""
+        self.ensure_one()
+        product_lines = self.order_line.filtered(lambda line: not line.display_type)
+        charter_lines = product_lines.filtered(
+            lambda line: line.product_id.default_code
+            in ("PEAK-CHARTER-SVC", "PEAK_CHARTER_SERVICE")
+        )
+        if len(charter_lines) == 1:
+            return charter_lines
+        if (
+            not charter_lines
+            and len(product_lines) == 1
+            and product_lines.product_id.type == "service"
+        ):
+            return product_lines
+        return self.env["sale.order.line"]
+
+    def _sync_charter_order_line(self, contract_price, line_name=None, update_name=False):
+        """Keep draft/sent charter order_line price_unit aligned with snapshot price."""
+        self.ensure_one()
+        if (
+            self.state not in ("draft", "sent")
+            or self.peak_deposit_state != "unpaid"
+            or contract_price <= 0
+        ):
+            return
+        line = self._find_charter_order_line()
+        if line:
+            line_vals = {}
+            if round(line.price_unit or 0.0, 2) != round(contract_price, 2):
+                line_vals["price_unit"] = contract_price
+            if update_name and line_name and line.name != line_name:
+                line_vals["name"] = line_name
+            if line_vals:
+                line.write(line_vals)
+        elif not self.order_line.filtered(lambda l: not l.display_type):
+            service_product = self._get_or_create_charter_service_product()
+            self.env["sale.order.line"].create({
+                "order_id": self.id,
+                "product_id": service_product.id,
+                "name": line_name or service_product.name,
+                "product_uom_qty": 1.0,
+                "price_unit": contract_price,
+            })
+
+    def _check_deposited_locked_fields(self, vals):
+        """Block server-side mutations of core booking/deposit fields once deposited."""
+        locked_fields = {
+            "peak_route_pricing_id",
+            "peak_is_holiday_or_weekend",
+            "peak_is_night",
+            "peak_seat_class",
+            "peak_start_datetime",
+            "peak_end_datetime",
+            "peak_deposit_amount",
+        }
+        present = locked_fields & set(vals)
+        if not present:
+            return
+        deposited_orders = self.filtered(lambda o: o.peak_deposit_state == "deposited")
+        if not deposited_orders:
+            return
+        for order in deposited_orders:
+            changed = []
+            for fname in present:
+                new_val = vals[fname]
+                if fname == "peak_route_pricing_id":
+                    if order.peak_route_pricing_id.id != (new_val or False):
+                        changed.append(fname)
+                elif fname in ("peak_is_holiday_or_weekend", "peak_is_night"):
+                    if bool(order[fname]) != bool(new_val):
+                        changed.append(fname)
+                elif fname == "peak_seat_class":
+                    if (order.peak_seat_class or False) != (new_val or False):
+                        changed.append(fname)
+                elif fname in ("peak_start_datetime", "peak_end_datetime"):
+                    if order[fname] != fields.Datetime.to_datetime(new_val):
+                        changed.append(fname)
+                elif fname == "peak_deposit_amount":
+                    if round(order.peak_deposit_amount or 0.0, 2) != round(
+                        float(new_val or 0.0), 2
+                    ):
+                        changed.append(fname)
+            if changed:
+                raise UserError(
+                    _(
+                        "Booking details (%s) cannot be modified after the deposit has been confirmed."
+                    )
+                    % (", ".join(sorted(changed)),)
+                )
+
     def write(self, vals):
+        self._check_deposited_locked_fields(vals)
+
         pricing_keys = {"peak_route_pricing_id", "peak_is_holiday_or_weekend", "peak_is_night"}
         if not (pricing_keys & set(vals)):
             return super().write(vals)
 
-        if "peak_route_pricing_id" in vals:
-            changed = self.filtered(
-                lambda o: o.peak_route_pricing_id.id != (vals["peak_route_pricing_id"] or False)
-            )
-            if any(order.peak_deposit_state == "deposited" for order in changed):
-                raise UserError(
-                    _("Route price cannot be changed after the deposit has been confirmed.")
-                )
-        if ("peak_is_holiday_or_weekend" in vals or "peak_is_night" in vals) and any(
-            order.peak_deposit_state == "deposited" for order in self
-        ):
-            raise UserError(
-                _("Rate multipliers cannot be changed after the deposit has been confirmed.")
-            )
-
         res = True
+        sync_order_line = "order_line" not in vals
         for order in self:
             order_vals = dict(vals)
             new_pricing_id = (
@@ -461,10 +541,13 @@ class SaleOrderPeakExt(models.Model):
                 if "peak_is_night" in order_vals
                 else order.peak_is_night
             )
+            line_name = None
+            route_changed = False
             if "peak_route_pricing_id" in order_vals:
                 if new_pricing_id:
                     pricing = self.env["fleet.route.pricing"].browse(new_pricing_id)
                     if pricing.exists():
+                        route_changed = order.peak_route_pricing_id.id != pricing.id
                         explicit_seat = order_vals.get("peak_seat_class")
                         order_vals.update(
                             order._prepare_peak_snapshot_vals(
@@ -475,6 +558,7 @@ class SaleOrderPeakExt(models.Model):
                         )
                         if explicit_seat:
                             order_vals["peak_seat_class"] = explicit_seat
+                        line_name = f"{pricing.route_name} ({pricing.seat_capacity} seats)"
                 else:
                     order_vals.update(order._empty_peak_snapshot_vals())
             elif order.peak_base_price_snapshot > 0:
@@ -491,19 +575,32 @@ class SaleOrderPeakExt(models.Model):
                 order_vals["prepayment_percent"] = round(deposit_pct / 100.0, 4)
 
             res = super(SaleOrderPeakExt, order).write(order_vals) and res
+            if (
+                sync_order_line
+                and "peak_contract_price_snapshot" in order_vals
+                and order_vals["peak_contract_price_snapshot"] > 0
+            ):
+                order._sync_charter_order_line(
+                    order_vals["peak_contract_price_snapshot"],
+                    line_name=line_name,
+                    update_name=route_changed,
+                )
         return res
 
     @api.onchange("peak_route_pricing_id", "peak_is_holiday_or_weekend", "peak_is_night")
     def _onchange_peak_route_pricing_id(self):
         for order in self:
             if order.peak_route_pricing_id:
-                order.update(
-                    order._prepare_peak_snapshot_vals(
-                        order.peak_route_pricing_id,
-                        is_holiday_or_weekend=order.peak_is_holiday_or_weekend,
-                        is_night=order.peak_is_night,
-                    )
+                snapshot = order._prepare_peak_snapshot_vals(
+                    order.peak_route_pricing_id,
+                    is_holiday_or_weekend=order.peak_is_holiday_or_weekend,
+                    is_night=order.peak_is_night,
                 )
+                order.update(snapshot)
+                if order.state in ("draft", "sent") and order.peak_deposit_state == "unpaid":
+                    line = order._find_charter_order_line()
+                    if line:
+                        line.price_unit = snapshot["peak_contract_price_snapshot"]
             else:
                 order.update(order._empty_peak_snapshot_vals())
 
@@ -641,26 +738,34 @@ class SaleOrderPeakExt(models.Model):
     def _get_quota_lock_key(self, seat_class):
         return f"peak_quota:{seat_class}"
 
-    def _count_available_vehicles(self, env, seat_class):
-        """Count active vehicles in seat_class excluding maintenance-locked vehicles (BR-14.3)."""
+    def _get_available_vehicle_ids(self, env, seat_class):
+        """Return (available_ids, locked_ids) for active vehicles in seat_class (BR-14.3)."""
         Vehicle = env["fleet.vehicle"].sudo()
-        domain_veh = [("peak_seat_class", "=", seat_class)]
+        all_class = Vehicle.search([("peak_seat_class", "=", seat_class)])
+        if not all_class:
+            return set(), set()
+
+        locked_ids = set()
         if "peak_maintenance_locked" in Vehicle._fields:
-            domain_veh.append(("peak_maintenance_locked", "=", False))
-        vehicles = Vehicle.search(domain_veh)
-        if not vehicles:
-            return 0
+            locked_ids.update(all_class.filtered("peak_maintenance_locked").ids)
+
         if "maintenance.request" in env:
             Maint = env["maintenance.request"].sudo()
             if "vehicle_id" in Maint._fields:
                 open_reqs = Maint.search([
-                    ("vehicle_id", "in", vehicles.ids),
+                    ("vehicle_id", "in", all_class.ids),
                     ("close_date", "=", False),
                 ]).filtered(lambda req: not (req.stage_id and req.stage_id.fold))
                 if open_reqs:
-                    locked_ids = set(open_reqs.mapped("vehicle_id").ids)
-                    vehicles = vehicles.filtered(lambda v: v.id not in locked_ids)
-        return len(vehicles)
+                    locked_ids.update(open_reqs.mapped("vehicle_id").ids)
+
+        avail_ids = set(all_class.ids) - locked_ids
+        return avail_ids, locked_ids
+
+    def _count_available_vehicles(self, env, seat_class):
+        """Count active vehicles in seat_class excluding maintenance-locked vehicles (BR-14.3)."""
+        avail_ids, _locked_ids = self._get_available_vehicle_ids(env, seat_class)
+        return len(avail_ids)
 
     def _get_active_quota_trip_ids(self, env, seat_class, start_dt, end_dt, buffer_minutes):
         Trip = env["fleet.trip"].sudo()
@@ -690,30 +795,67 @@ class SaleOrderPeakExt(models.Model):
 
         Odoo 20 cursors use REPEATABLE READ. After acquiring pg_advisory_xact_lock
         on self.env.cr, a separate short-lived cursor opened AFTER the lock sees
-        commits made by any prior lock holder. Combining trip ID sets also avoids
-        undercounting on batch confirms and overcounting after same-tx cancellations.
+        commits made by any prior lock holder (both new/promoted trips and newly
+        maintenance-locked or archived vehicles) while still respecting uncommitted
+        changes made inside self.env (e.g. same-tx cancellations or TransactionCase).
         """
         buffer_minutes = self.env["fleet.trip"].sudo()._get_turnaround_buffer_minutes()
-        total_vehicles = self._count_available_vehicles(self.env, seat_class)
-
+        cur_avail_veh_ids, cur_locked_veh_ids = self._get_available_vehicle_ids(
+            self.env, seat_class
+        )
         current_active_ids = self._get_active_quota_trip_ids(
             self.env, seat_class, start_dt, end_dt, buffer_minutes
         )
 
         with self.env.registry.cursor() as check_cr:
             check_env = api.Environment(check_cr, self.env.uid, {})
+            comm_avail_veh_ids, comm_locked_veh_ids = self._get_available_vehicle_ids(
+                check_env, seat_class
+            )
+            comm_invalid_veh_ids = set()
+            if cur_avail_veh_ids:
+                cur_in_comm = (
+                    check_env["fleet.vehicle"]
+                    .sudo()
+                    .with_context(active_test=False)
+                    .browse(list(cur_avail_veh_ids))
+                    .exists()
+                )
+                comm_invalid_veh_ids = set(
+                    cur_in_comm.filtered(
+                        lambda v: not v.active or v.peak_seat_class != seat_class
+                    ).ids
+                )
             committed_active_ids = self._get_active_quota_trip_ids(
                 check_env, seat_class, start_dt, end_dt, buffer_minutes
             )
 
-        # Exclude committed trips that were already cancelled/outsourced/moved in self.env.
+        # Combine vehicle pool: drop vehicles locked/archived by other committed txs,
+        # and include newly committed vehicles not yet visible in self.env's snapshot.
+        extra_comm_veh_ids = comm_avail_veh_ids - cur_avail_veh_ids - cur_locked_veh_ids
+        if extra_comm_veh_ids:
+            existing_in_cur = set(
+                self.env["fleet.vehicle"]
+                .sudo()
+                .with_context(active_test=False)
+                .browse(list(extra_comm_veh_ids))
+                .exists()
+                .ids
+            )
+            extra_comm_veh_ids -= existing_in_cur
+        effective_veh_ids = (
+            cur_avail_veh_ids - comm_locked_veh_ids - comm_invalid_veh_ids
+        ) | extra_comm_veh_ids
+        total_vehicles = len(effective_veh_ids)
+
+        # Only exclude committed trips that THIS transaction explicitly modified/released
+        # (prevents missing an existing draft trip that another tx concurrently confirmed).
         extra_committed_ids = committed_active_ids - current_active_ids
         if extra_committed_ids:
-            visible_in_current = self.env["fleet.trip"].sudo().browse(
-                list(extra_committed_ids)
-            ).exists()
-            released_in_current = set(visible_in_current.ids)
-            extra_committed_ids -= released_in_current
+            modified_in_current_tx = self.env.cr.precommit.data.get(
+                "peak_quota_modified_trip_ids", set()
+            )
+            extra_committed_ids -= modified_in_current_tx
 
         active_count = len(current_active_ids | extra_committed_ids)
         remaining = total_vehicles - active_count
@@ -728,6 +870,8 @@ class SaleOrderPeakExt(models.Model):
         """Confirm manual deposit, lock seat-class quota (BR-14), and create fleet.trip."""
         self._check_sales_or_manager_access()
         for order in self:
+            if order.state == "cancel":
+                raise UserError(_("Cannot confirm deposit on a cancelled order."))
             if order.peak_deposit_state != "unpaid":
                 raise UserError(_("Deposit can only be confirmed for unpaid orders."))
             seat_class = order.peak_seat_class or order.peak_seat_capacity_snapshot
@@ -801,15 +945,29 @@ class SaleOrderPeakExt(models.Model):
                 raise UserError(_("Only deposited bookings can be switched to an outbound partner."))
             if order.peak_referral_mode == "outbound_partner":
                 continue
+            trip = order.peak_trip_id
+            if trip and trip.state in ("in_progress", "done"):
+                raise UserError(
+                    _("Cannot switch to Outbound Partner because trip %s is already %s.")
+                    % (trip.name, trip.state)
+                )
             order.write({"peak_referral_mode": "outbound_partner"})
-            if order.peak_trip_id and order.peak_trip_id.state not in ("done", "cancelled"):
-                order.peak_trip_id.write({
+            if trip and trip.state != "cancelled":
+                trip_vals = {
                     "referral_mode": "outbound_partner",
                     "referrer_id": order.peak_referrer_id.id or False,
                     "outbound_cost": order.peak_outbound_cost or 0.0,
-                })
-                order.peak_trip_id.message_post(
-                    body=_("Switched to Outbound Partner from %s. Internal quota slot released.")
+                }
+                if trip.vehicle_id:
+                    trip_vals["vehicle_id"] = False
+                if trip.driver_employee_id:
+                    trip_vals["driver_employee_id"] = False
+                trip.write(trip_vals)
+                trip.message_post(
+                    body=_(
+                        "Switched to Outbound Partner from %s. "
+                        "Internal vehicle/driver assignment cleared and quota slot released."
+                    )
                     % (order.name,)
                 )
             order.message_post(
@@ -915,6 +1073,30 @@ class FleetTripSaleCancelExt(models.Model):
     """Sync 3-tier refund & sale.order cancellation when cancelled from fleet.trip (PEAK-17.4)."""
 
     _inherit = "fleet.trip"
+
+    _QUOTA_TRACKED_FIELDS = frozenset({
+        "state",
+        "referral_mode",
+        "start_datetime",
+        "end_datetime",
+        "seat_capacity_snapshot",
+    })
+
+    def _mark_quota_modified_in_tx(self):
+        if self.ids:
+            self.env.cr.precommit.data.setdefault(
+                "peak_quota_modified_trip_ids", set()
+            ).update(self.ids)
+
+    def write(self, vals):
+        res = super().write(vals)
+        if self._QUOTA_TRACKED_FIELDS & set(vals):
+            self._mark_quota_modified_in_tx()
+        return res
+
+    def unlink(self):
+        self._mark_quota_modified_in_tx()
+        return super().unlink()
 
     def compute_refund_amount(self, cancel_dt=None):
         self.ensure_one()

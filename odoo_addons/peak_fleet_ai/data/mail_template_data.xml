@@ -4,6 +4,7 @@
         <field name="name">PEAK: Deposit Confirmation</field>
         <field name="model_id" ref="sale.model_sale_order"/>
         <field name="subject">Xác nhận đặt cọc chuyến xe {{ object.name }}</field>
+        <field name="email_from">{{ (object.company_id.email_formatted or user.email_formatted or '') }}</field>
         <field name="email_to">{{ object.partner_id.email or '' }}</field>
         <field name="report_template_ids" eval="[(6, 0, [ref('sale.action_report_saleorder')])]"/>
         <field name="body_html" type="html">
@@ -17,7 +18,7 @@
                     <li>Mã chuyến: <strong><t t-out="object.peak_trip_id.name or ''"/></strong></li>
                     <li>Tuyến: <t t-out="object.peak_route_name_snapshot or ''"/></li>
                     <li>Hạng xe: <t t-out="object.peak_seat_class or object.peak_seat_capacity_snapshot or ''"/> chỗ</li>
-                    <li>Giờ đón: <t t-out="object.peak_start_datetime or ''"/></li>
+                    <li>Giờ đón: <t t-if="object.peak_start_datetime" t-out="format_datetime(object.peak_start_datetime, tz='Asia/Saigon', dt_format='dd/MM/yyyy HH:mm')"/></li>
                     <li>Điểm đón / trả: <t t-out="object.peak_pickup_location or ''"/> → <t t-out="object.peak_dropoff_location or ''"/></li>
                     <li>Tiền cọc (<t t-out="object.peak_deposit_percent_snapshot or 30"/>%): <strong><t t-out="'{:,.0f}'.format(object.peak_deposit_amount)"/> <t t-out="object.currency_id.name or ''"/></strong></li>
                 </ul>
@@ -35,6 +36,7 @@
         <field name="name">PEAK: Booking Cancellation &amp; Refund</field>
         <field name="model_id" ref="sale.model_sale_order"/>
         <field name="subject">Xác nhận hủy chuyến &amp; hoàn cọc {{ object.name }}</field>
+        <field name="email_from">{{ (object.company_id.email_formatted or user.email_formatted or '') }}</field>
         <field name="email_to">{{ object.partner_id.email or '' }}</field>
         <field name="report_template_ids" eval="[(6, 0, [ref('sale.action_report_saleorder')])]"/>
         <field name="body_html" type="html">
@@ -46,7 +48,7 @@
                 </p>
                 <ul>
                     <li>Tuyến: <t t-out="object.peak_route_name_snapshot or ''"/></li>
-                    <li>Giờ khởi hành dự kiến: <t t-out="object.peak_start_datetime or ''"/></li>
+                    <li>Giờ khởi hành dự kiến: <t t-if="object.peak_start_datetime" t-out="format_datetime(object.peak_start_datetime, tz='Asia/Saigon', dt_format='dd/MM/yyyy HH:mm')"/></li>
                     <li>Tiền cọc đã đóng: <t t-out="'{:,.0f}'.format(object.peak_deposit_amount)"/> <t t-out="object.currency_id.name or ''"/></li>
                     <li>Số tiền hoàn cọc: <strong><t t-out="'{:,.0f}'.format(object.peak_refund_amount)"/> <t t-out="object.currency_id.name or ''"/></strong></li>
                 </ul>
