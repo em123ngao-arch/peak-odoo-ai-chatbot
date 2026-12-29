@@ -24,6 +24,14 @@ def mask_secret(secret):
     return f"***{secret[-4:]}"
 
 
+def _read_icp_str(icp, key, default=""):
+    """Read an ir.config_parameter string safely on Odoo 20 (get_str) and older (get_param)."""
+    getter = getattr(icp, "get_str", None) or getattr(icp, "get_param", None)
+    if getter is None:
+        return default
+    return getter(key, default) or default
+
+
 def _resolve_config(env=None):
     """Resolve Gemini model and API key from env vars, with ir.config_parameter fallback."""
     model = os.environ.get("AI_MODEL") or DEFAULT_GEMINI_MODEL
@@ -31,9 +39,9 @@ def _resolve_config(env=None):
     if env is not None:
         icp = env["ir.config_parameter"].sudo()
         if not api_key:
-            api_key = icp.get_param("peak_fleet_ai.gemini_api_key", default="")
+            api_key = _read_icp_str(icp, "peak_fleet_ai.gemini_api_key", default="")
         if not os.environ.get("AI_MODEL"):
-            model = icp.get_param("peak_fleet_ai.gemini_model", default=model)
+            model = _read_icp_str(icp, "peak_fleet_ai.gemini_model", default=model)
     return model, api_key
 
 

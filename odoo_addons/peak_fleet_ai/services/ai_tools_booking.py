@@ -227,6 +227,75 @@ def get_route_price(
     }
 
 
+def _format_utc_naive_to_vn_str(dt_naive):
+    """Format a naive UTC datetime from Odoo into VN local string (dd/mm/YYYY HH:MM)."""
+    aware_utc = dt_naive.replace(tzinfo=timezone.utc)
+    return aware_utc.astimezone(_get_zoneinfo(VN_TZ_NAME)).strftime("%d/%m/%Y %H:%M")
+
+
+def _find_empty_return_matches(
+    env,
+    seat_class,
+    req_start_utc,
+    route_code=None,
+    window_hours=6,
+):
+    """Find anonymized one-way trips with empty_return_available=True near req_start_utc."""
+    Trip = env["fleet.trip"].sudo()
+    window = timedelta(hours=window_hours)
+    candidates = Trip.search([
+        ("trip_type", "=", "one_way"),
+        ("empty_return_available", "=", True),
+        ("state", "in", ("confirmed", "in_progress")),
+        ("referral_mode", "!=", "outbound_partner"),
+        ("end_datetime", ">=", req_start_utc - window),
+        ("end_datetime", "<=", req_start_utc + window),
+    ], order="end_datetime asc")
+
+    norm_query = _strip_accents(route_code)
+    alias_target = ROUTE_CODE_ALIASES.get(norm_query, "")
+    matches = []
+    for trip in candidates:
+        trip_seat = trip.seat_capacity_snapshot or (
+            trip.vehicle_id.peak_seat_class if trip.vehicle_id else False
+        )
+        if trip_seat != seat_class:
+            continue
+
+        haystack = " ".join([
+            _strip_accents(trip.route_code_snapshot),
+            _strip_accents(trip.route_name_snapshot),
+            _strip_accents(trip.pickup_location),
+            _strip_accents(trip.dropoff_location),
+        ])
+        route_matched = False
+        if norm_query:
+            tokens = [t for t in re.split(r"[\s\-/,]+", norm_query) if len(t) >= 2]
+            if (
+                norm_query in haystack
+                or (alias_target and alias_target in haystack)
+                or any(tok in haystack for tok in tokens if tok not in ("HCM", "SG", "DI", "VE"))
+            ):
+                route_matched = True
+
+        matches.append((
+            not route_matched,
+            trip.end_datetime,
+            {
+                "trip_code": trip.name,
+                "seat_class": trip_seat,
+                "available_from_vn": _format_utc_naive_to_vn_str(trip.end_datetime),
+                "return_from_area": trip.dropoff_location or "",
+                "return_to_area": trip.pickup_location or "",
+                "route_matched": route_matched,
+                "priority_note": "Xe tiện chuyến chiều về rỗng — ưu tiên giới thiệu cho khách.",
+            },
+        ))
+
+    matches.sort(key=lambda item: (item[0], item[1]))
+    return [item[2] for item in matches]
+
+
 def _get_turnaround_buffer_minutes(env):
     return env["fleet.trip"].sudo()._get_turnaround_buffer_minutes()
 
@@ -321,19 +390,334 @@ def check_vehicle_availability(
             occupied_slots += 1
 
     available_count = max(0, total_vehicles - occupied_slots)
+    normalized_trip_type = trip_type if trip_type in ("one_way", "round_trip") else "round_trip"
+    empty_return_matches = []
+    if normalized_trip_type == "one_way":
+        empty_return_matches = _find_empty_return_matches(
+            env,
+            seat_class=seat_class,
+            req_start_utc=req_start_utc,
+            route_code=route_code,
+        )
+
     return {
         "ok": True,
         "seat_class": seat_class,
-        "trip_type": trip_type or "round_trip",
+        "trip_type": normalized_trip_type,
         "route_code": (route_code or "").strip(),
         "total_vehicles": total_vehicles,
         "maintenance_locked_count": len(blocked_ids),
         "occupied_slots": occupied_slots,
         "available_count": available_count,
-        "available": available_count > 0,
+        "available": available_count > 0 or bool(empty_return_matches),
         "turnaround_buffer_minutes": buffer_minutes,
-        "empty_return_matches": [],
-        "has_empty_return_option": False,
+        "empty_return_matches": empty_return_matches,
+        "has_empty_return_option": bool(empty_return_matches),
+    }
+
+
+def _ensure_booking_write_access(env):
+    """Block Driver-only users from invoking customer booking creation."""
+    if env.su or env.context.get("peak_public_booking_channel"):
+        return
+    user = env.user
+    if user.has_group("peak_fleet_ai.group_peak_fleet_driver") and not (
+        user.has_group("peak_fleet_ai.group_peak_fleet_sales")
+        or user.has_group("peak_fleet_ai.group_peak_fleet_dispatcher")
+        or user.has_group("peak_fleet_ai.group_peak_fleet_manager")
+    ):
+        raise AccessError("Drivers are not allowed to create customer booking drafts.")
+
+
+def _get_or_create_charter_service_product(env):
+    """Return reusable service product for charter quotation lines (aligned with PEAK-17)."""
+    SaleOrder = env["sale.order"]
+    if hasattr(SaleOrder, "_get_or_create_charter_service_product"):
+        return SaleOrder._get_or_create_charter_service_product()
+    Product = env["product.product"].sudo()
+    product = Product.search(
+        [("default_code", "in", ("PEAK-CHARTER-SVC", "PEAK_CHARTER_SERVICE")), ("type", "=", "service")],
+        limit=1,
+    )
+    if product:
+        return product
+    return Product.create({
+        "name": "PEAK Charter Transport Service",
+        "default_code": "PEAK-CHARTER-SVC",
+        "type": "service",
+        "sale_ok": True,
+        "purchase_ok": False,
+        "list_price": 0.0,
+    })
+
+
+def _find_or_create_partner_by_phone(env, customer_name, norm_phone):
+    """Find existing res.partner by normalized phone (Odoo 20 uses 'phone' only)."""
+    Partner = env["res.partner"].sudo()
+    suffix = norm_phone[-8:]
+    candidates = Partner.search([("active", "=", True), ("phone", "ilike", suffix)])
+    for partner in candidates:
+        if normalize_phone(partner.phone) == norm_phone:
+            return partner, False
+    partner = Partner.create({
+        "name": customer_name,
+        "phone": norm_phone,
+    })
+    return partner, True
+
+
+def _find_or_create_open_lead(env, partner, customer_name, norm_phone, lead_vals):
+    """Reuse an existing open opportunity for the same phone/partner to avoid duplicates."""
+    Lead = env["crm.lead"].sudo()
+    suffix = norm_phone[-8:]
+    domain = [
+        ("active", "=", True),
+        ("type", "=", "opportunity"),
+        "|",
+        ("partner_id", "=", partner.id),
+        ("phone", "ilike", suffix),
+    ]
+    candidates = Lead.search(domain, order="id desc")
+    existing = Lead.browse()
+    for lead in candidates:
+        if lead.stage_id and lead.stage_id.is_won:
+            continue
+        if lead.partner_id == partner or normalize_phone(lead.phone) == norm_phone:
+            existing = lead
+            break
+
+    if existing:
+        update_vals = {
+            "expected_revenue": lead_vals["expected_revenue"],
+            "description": (existing.description or "") + "\n" + lead_vals["description"],
+        }
+        for key, val in lead_vals.items():
+            if key.startswith("peak_") and key in Lead._fields:
+                update_vals[key] = val
+        existing.write(update_vals)
+        return existing, False
+
+    create_vals = {
+        k: v for k, v in lead_vals.items() if k in Lead._fields
+    }
+    return Lead.create(create_vals), True
+
+
+def create_booking_draft(
+    env,
+    customer_name,
+    phone,
+    pickup_address,
+    route_code,
+    seat_type,
+    start_dt,
+    end_dt,
+    dropoff_address="",
+    trip_type="round_trip",
+    is_holiday_or_weekend=False,
+    is_night=False,
+    confirmed_by_customer=False,
+    notes="",
+    session=None,
+):
+    """Create/merge crm.lead and draft sale.order (30% deposit) strictly from DB pricing."""
+    _ensure_booking_write_access(env)
+
+    if confirmed_by_customer is not True:
+        return {
+            "ok": False,
+            "needs_confirmation": True,
+            "error": (
+                "Customer confirmation is required before creating a Lead and Draft Quotation. "
+                "Please summarize the trip details and ask the customer to confirm first."
+            ),
+        }
+
+    cleaned_name = (customer_name or "").strip()
+    norm_phone = normalize_phone(phone)
+    cleaned_pickup = (pickup_address or "").strip()
+    cleaned_dropoff = (dropoff_address or "").strip()
+
+    missing = []
+    if not cleaned_name:
+        missing.append("customer_name")
+    if not norm_phone:
+        missing.append("phone (9-11 Vietnamese digits)")
+    if not cleaned_pickup:
+        missing.append("pickup_address")
+    if not route_code or not str(route_code).strip():
+        missing.append("route_code")
+    if missing:
+        return {
+            "ok": False,
+            "needs_info": True,
+            "missing_fields": missing,
+            "error": "Missing or invalid required booking fields: " + ", ".join(missing),
+        }
+
+    try:
+        start_utc = parse_local_dt_to_utc_naive(start_dt)
+        end_utc = parse_local_dt_to_utc_naive(end_dt)
+    except ValueError as err:
+        return {"ok": False, "error": str(err)}
+
+    if end_utc <= start_utc:
+        return {"ok": False, "error": "end_dt must be strictly after start_dt."}
+
+    # Server-side DB pricing only (ignores any price injection from LLM - TC-10)
+    price_info = get_route_price(
+        env,
+        route_code=route_code,
+        seat_type=seat_type,
+        is_holiday_or_weekend=is_holiday_or_weekend,
+        is_night=is_night,
+    )
+    if not price_info.get("ok"):
+        return price_info
+    if not price_info.get("found"):
+        return {
+            "ok": False,
+            "escalate_recommended": True,
+            "error": (
+                "Cannot create booking draft because route pricing does not exist in Odoo. "
+                "Please escalate to Sales."
+            ),
+            "available_routes": price_info.get("available_routes", []),
+        }
+
+    effective_price = price_info["effective_price"]
+    if effective_price <= 0:
+        return {"ok": False, "error": "Invalid non-positive pricing record in database."}
+
+    deposit_percent = price_info["deposit_percent"]
+    deposit_amount = price_info["deposit_amount"]
+    seat_class = price_info["seat_class"]
+    normalized_trip_type = trip_type if trip_type in ("one_way", "round_trip") else "round_trip"
+
+    partner, partner_created = _find_or_create_partner_by_phone(
+        env, cleaned_name, norm_phone
+    )
+
+    summary_lines = [
+        f"Tuyến: {price_info['route_name']} ({price_info['route_code']})",
+        f"Hạng xe: {seat_class} chỗ | Loại chuyến: {normalized_trip_type}",
+        f"Thời gian (VN): {start_dt} -> {end_dt}",
+        f"Điểm đón: {cleaned_pickup}",
+    ]
+    if cleaned_dropoff:
+        summary_lines.append(f"Điểm trả: {cleaned_dropoff}")
+    summary_lines.append(
+        f"Giá gói: {effective_price:,.0f} {price_info['currency']} "
+        f"(Định mức {price_info['included_km']:g} km / {price_info['included_hours']:g} giờ, "
+        f"cọc {deposit_percent:g}% = {deposit_amount:,.0f} {price_info['currency']})"
+    )
+    if price_info.get("toll_note"):
+        summary_lines.append(f"BOT/Cầu đường: {price_info['toll_note']}")
+    if notes:
+        summary_lines.append(f"Ghi chú khách: {str(notes).strip()}")
+    description_text = "\n".join(summary_lines)
+
+    lead_vals = {
+        "name": f"[AI Booking] {cleaned_name} - {price_info['route_code']} ({seat_class} chỗ)",
+        "type": "opportunity",
+        "partner_id": partner.id,
+        "contact_name": cleaned_name,
+        "phone": norm_phone,
+        "expected_revenue": effective_price,
+        "description": description_text,
+        # PEAK-17 optional fields (auto-filtered if PEAK-17 is not merged yet)
+        "peak_route_pricing_id": price_info["pricing_id"],
+        "peak_seat_class": seat_class,
+        "peak_start_datetime": start_utc,
+        "peak_end_datetime": end_utc,
+        "peak_pickup_location": cleaned_pickup,
+        "peak_dropoff_location": cleaned_dropoff or price_info["route_name"],
+        "peak_trip_type": normalized_trip_type,
+        "peak_is_holiday_or_weekend": bool(is_holiday_or_weekend),
+        "peak_is_night": bool(is_night),
+    }
+    lead, lead_created = _find_or_create_open_lead(
+        env, partner, cleaned_name, norm_phone, lead_vals
+    )
+
+    SaleOrder = env["sale.order"].sudo()
+    service_product = _get_or_create_charter_service_product(env)
+    line_desc = (
+        f"Thuê xe {seat_class} chỗ - {price_info['route_name']} ({price_info['route_code']}) | "
+        f"Đón: {cleaned_pickup} | {start_dt} -> {end_dt}"
+    )
+
+    order_vals = {
+        "partner_id": partner.id,
+        "note": description_text,
+        "order_line": [
+            (
+                0,
+                0,
+                {
+                    "product_id": service_product.id,
+                    "name": line_desc,
+                    "product_uom_qty": 1.0,
+                    "price_unit": effective_price,
+                },
+            )
+        ],
+    }
+    if "opportunity_id" in SaleOrder._fields:
+        order_vals["opportunity_id"] = lead.id
+    if "prepayment_percent" in SaleOrder._fields:
+        order_vals["prepayment_percent"] = round(deposit_percent / 100.0, 4)
+
+    # Compatible with PEAK-17 SaleOrderPeakExt (auto-populates BR-15 snapshot on create)
+    peak_order_fields = {
+        "peak_route_pricing_id": price_info["pricing_id"],
+        "peak_seat_class": seat_class,
+        "peak_start_datetime": start_utc,
+        "peak_end_datetime": end_utc,
+        "peak_pickup_location": cleaned_pickup,
+        "peak_dropoff_location": cleaned_dropoff or price_info["route_name"],
+        "peak_trip_type": normalized_trip_type,
+        "peak_is_holiday_or_weekend": bool(is_holiday_or_weekend),
+        "peak_is_night": bool(is_night),
+    }
+    for field_name, val in peak_order_fields.items():
+        if field_name in SaleOrder._fields:
+            order_vals[field_name] = val
+
+    order = SaleOrder.create(order_vals)
+    if (
+        "peak_deposit_amount" in SaleOrder._fields
+        and order.peak_deposit_amount != deposit_amount
+    ):
+        order.write({"peak_deposit_amount": deposit_amount})
+
+    if session is not None and hasattr(session, "_fields"):
+        session_updates = {}
+        if "partner_id" in session._fields:
+            session_updates["partner_id"] = partner.id
+        if "lead_id" in session._fields:
+            session_updates["lead_id"] = lead.id
+        if "sale_order_id" in session._fields:
+            session_updates["sale_order_id"] = order.id
+        if session_updates:
+            session.sudo().write(session_updates)
+
+    return {
+        "ok": True,
+        "partner_id": partner.id,
+        "partner_created": partner_created,
+        "lead_id": lead.id,
+        "lead_created": lead_created,
+        "order_id": order.id,
+        "order_name": order.name,
+        "order_state": order.state,
+        "route_code": price_info["route_code"],
+        "route_name": price_info["route_name"],
+        "seat_class": seat_class,
+        "effective_price": effective_price,
+        "deposit_percent": deposit_percent,
+        "deposit_amount": deposit_amount,
+        "currency": price_info["currency"],
     }
 
 
@@ -408,6 +792,85 @@ BOOKING_TOOL_DECLARATIONS = [
             "required": ["seat_type", "start_dt", "end_dt"],
         },
     },
+    {
+        "name": "create_booking_draft",
+        "description": (
+            "Create or merge a CRM Lead and a DRAFT Sales Quotation (30% deposit) in Odoo "
+            "using official database pricing. ONLY call this after collecting customer_name, "
+            "phone, pickup_address, route_code, seat_type, start_dt, end_dt AND receiving "
+            "explicit booking confirmation from the customer (confirmed_by_customer=true). "
+            "Never call this on greetings like 'alo'."
+        ),
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "customer_name": {
+                    "type": "STRING",
+                    "description": "Full name of the customer.",
+                },
+                "phone": {
+                    "type": "STRING",
+                    "description": "Vietnamese phone number (9-11 digits).",
+                },
+                "pickup_address": {
+                    "type": "STRING",
+                    "description": "Pickup street address or landmark.",
+                },
+                "dropoff_address": {
+                    "type": "STRING",
+                    "description": "Optional drop-off address or destination landmark.",
+                },
+                "route_code": {
+                    "type": "STRING",
+                    "description": "Route code or destination name matching fleet.route.pricing.",
+                },
+                "seat_type": {
+                    "type": "STRING",
+                    "enum": list(VALID_SEAT_CLASSES),
+                    "description": "Vehicle seat class: 4, 7, 16, 29, or 45.",
+                },
+                "start_dt": {
+                    "type": "STRING",
+                    "description": "Trip start datetime in VN time (ISO e.g. '2027-01-02 06:00').",
+                },
+                "end_dt": {
+                    "type": "STRING",
+                    "description": "Trip end datetime in VN time (ISO e.g. '2027-01-03 18:00').",
+                },
+                "trip_type": {
+                    "type": "STRING",
+                    "enum": ["one_way", "round_trip"],
+                    "description": "One-way or round-trip charter.",
+                },
+                "is_holiday_or_weekend": {
+                    "type": "BOOLEAN",
+                    "description": "True if trip falls on weekend or holiday.",
+                },
+                "is_night": {
+                    "type": "BOOLEAN",
+                    "description": "True if night surcharge applies.",
+                },
+                "confirmed_by_customer": {
+                    "type": "BOOLEAN",
+                    "description": "Must be true ONLY when customer explicitly confirmed booking.",
+                },
+                "notes": {
+                    "type": "STRING",
+                    "description": "Optional special notes from customer.",
+                },
+            },
+            "required": [
+                "customer_name",
+                "phone",
+                "pickup_address",
+                "route_code",
+                "seat_type",
+                "start_dt",
+                "end_dt",
+                "confirmed_by_customer",
+            ],
+        },
+    },
 ]
 
 TOOL_HANDLERS = {
@@ -425,6 +888,23 @@ TOOL_HANDLERS = {
         end_dt=args.get("end_dt"),
         trip_type=args.get("trip_type") or "round_trip",
         route_code=args.get("route_code"),
+    ),
+    "create_booking_draft": lambda env, args, session=None: create_booking_draft(
+        env,
+        customer_name=args.get("customer_name"),
+        phone=args.get("phone"),
+        pickup_address=args.get("pickup_address"),
+        dropoff_address=args.get("dropoff_address") or "",
+        route_code=args.get("route_code"),
+        seat_type=args.get("seat_type"),
+        start_dt=args.get("start_dt"),
+        end_dt=args.get("end_dt"),
+        trip_type=args.get("trip_type") or "round_trip",
+        is_holiday_or_weekend=bool(args.get("is_holiday_or_weekend", False)),
+        is_night=bool(args.get("is_night", False)),
+        confirmed_by_customer=args.get("confirmed_by_customer") is True,
+        notes=args.get("notes") or "",
+        session=session,
     ),
 }
 
