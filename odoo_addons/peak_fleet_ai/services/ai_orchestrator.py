@@ -229,6 +229,7 @@ def _trigger_fallback_handover(
     new_messages,
     side_effects,
     persist=True,
+    persist_intermediate_tools=False,
 ):
     """Build safe fallback response (no HTTP 500) and notify Sales via Handover."""
     _logger.warning(
@@ -268,6 +269,8 @@ def _trigger_fallback_handover(
     )
     if persist:
         _persist_messages_to_session(env, session, new_messages)
+    elif persist_intermediate_tools and len(new_messages) > 1:
+        _persist_messages_to_session(env, session, new_messages[:-1])
     _sync_session_booking_links(session, side_effects)
     return {
         "ok": False,
@@ -296,6 +299,7 @@ def handle_user_message(
     attachment_ids=None,
     max_rounds=DEFAULT_MAX_TOOL_ROUNDS,
     persist=True,
+    persist_intermediate_tools=False,
     append_user_message=True,
     tools_enabled=True,
     system_instruction=None,
@@ -418,6 +422,7 @@ def handle_user_message(
                 new_messages,
                 side_effects,
                 persist=persist,
+                persist_intermediate_tools=persist_intermediate_tools,
             )
 
         if not isinstance(res, dict) or not res.get("ok"):
@@ -433,6 +438,7 @@ def handle_user_message(
                 new_messages,
                 side_effects,
                 persist=persist,
+                persist_intermediate_tools=persist_intermediate_tools,
             )
 
         model_parts = res.get("model_parts") or []
@@ -452,6 +458,10 @@ def handle_user_message(
         if not function_calls or not tools_enabled:
             if persist:
                 _persist_messages_to_session(env, session, new_messages)
+            elif persist_intermediate_tools and len(new_messages) > 1:
+                # PEAK-15 chat_controller.py persists the user turn before calling us and
+                # persists the final model/system turn afterwards; save intermediate tool turns here.
+                _persist_messages_to_session(env, session, new_messages[:-1])
             _sync_session_booking_links(session, side_effects)
             final_reply = reply_text or FALLBACK_USER_MESSAGE
             return {
@@ -514,6 +524,7 @@ def handle_user_message(
         new_messages,
         side_effects,
         persist=persist,
+        persist_intermediate_tools=persist_intermediate_tools,
     )
 
 
@@ -525,7 +536,7 @@ def handle_chat_message(
     env=None,
     max_rounds=DEFAULT_MAX_TOOL_ROUNDS,
 ):
-    """PEAK-15 chat_controller.py adapter entrypoint (avoids duplicating saved user/model turns)."""
+    """PEAK-15 chat_controller.py adapter entrypoint (saves tool turns without duplicating user/final)."""
     resolved_env = env or (session.env if session is not None and hasattr(session, "env") else None)
     channel = (
         getattr(session, "channel", None)
@@ -548,6 +559,7 @@ def handle_chat_message(
         user_text=user_text,
         max_rounds=max_rounds,
         persist=False,
+        persist_intermediate_tools=session_already_has_user,
         append_user_message=not session_already_has_user,
         tools_enabled=not is_driver_channel,
         system_instruction=(

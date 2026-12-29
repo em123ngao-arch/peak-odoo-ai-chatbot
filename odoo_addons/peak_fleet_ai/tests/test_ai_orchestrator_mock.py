@@ -1021,3 +1021,66 @@ class TestAIOrchestratorMock(TransactionCase):
         self.assertFalse(res_fake_route["ok"])
         self.assertTrue(res_fake_route["escalate_recommended"])
         self.assertEqual(self.env["sale.order"].search_count([]), before_orders)
+
+    @patch("odoo.addons.peak_fleet_ai.services.gemini_client.generate_chat_with_tools")
+    def test_16_process_chat_send_persists_tool_turns_without_duplicates(self, mock_gen):
+        """End-to-end PEAK-15 chat_controller + PEAK-16 orchestrator integration test."""
+        from odoo.addons.peak_fleet_ai.controllers.chat_controller import process_chat_send
+
+        session = self.env["fleet.ai.session"].create({
+            "channel": "customer",
+            "user_id": self.env.user.id,
+        })
+        mock_gen.side_effect = [
+            {
+                "ok": True,
+                "fallback": False,
+                "text": "",
+                "function_calls": [
+                    {
+                        "name": "get_route_price",
+                        "args": {"route_code": "HCM-VUNGTAU", "seat_type": "7"},
+                        "id": "call_e2e_1",
+                    }
+                ],
+                "model_parts": [
+                    {
+                        "functionCall": {
+                            "name": "get_route_price",
+                            "args": {"route_code": "HCM-VUNGTAU", "seat_type": "7"},
+                            "id": "call_e2e_1",
+                        },
+                        "thoughtSignature": "sig_peak15_16_e2e",
+                    }
+                ],
+            },
+            {
+                "ok": True,
+                "fallback": False,
+                "text": "Giá gói xe 7 chỗ HCM - Vũng Tàu là 2.200.000 VNĐ (cọc 30%).",
+                "function_calls": [],
+                "model_parts": [
+                    {"text": "Giá gói xe 7 chỗ HCM - Vũng Tàu là 2.200.000 VNĐ (cọc 30%)."}
+                ],
+            },
+        ]
+
+        res = process_chat_send(
+            self.env,
+            session.id,
+            text="Giá xe 7 chỗ đi Vũng Tàu bao nhiêu?",
+        )
+        self.assertTrue(res["ok"])
+        msgs = session.chat_message_ids.sorted("id")
+        self.assertEqual(
+            msgs.mapped("sender_role"),
+            ["user", "model", "tool", "model"],
+        )
+        self.assertIn("sig_peak15_16_e2e", msgs[1].model_parts_json or "")
+        self.assertIn("functionResponse", msgs[2].model_parts_json or "")
+        self.assertIn("2.200.000", msgs[3].body or "")
+
+        contents = session.get_gemini_contents(limit=20)
+        self.assertEqual([c["role"] for c in contents], ["user", "model", "user", "model"])
+        self.assertEqual(contents[1]["parts"][0]["thoughtSignature"], "sig_peak15_16_e2e")
+        self.assertEqual(contents[2]["parts"][0]["functionResponse"]["id"], "call_e2e_1")
