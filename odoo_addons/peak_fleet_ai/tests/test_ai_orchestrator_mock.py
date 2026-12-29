@@ -669,3 +669,58 @@ class TestAIOrchestratorMock(TransactionCase):
         order = self.env["sale.order"].browse(r2["draft_order_id"])
         self.assertEqual(order.state, "draft")
         self.assertEqual(order.partner_id.name, "Chị Lan Wave1")
+
+    def test_12_check_vehicle_availability_prioritizes_empty_return_trip(self):
+        self.env["fleet.vehicle"].search([("peak_seat_class", "=", "16")]).write({"active": False})
+        vehicle, driver, secret_customer = self._create_isolated_fleet_setup(seat_class="16")
+
+        # Outbound one-way trip: HCM -> Vung Tau, 08:00-12:00 VN (01:00-05:00 UTC)
+        trip = self.env["fleet.trip"].create({
+            "partner_id": secret_customer.id,
+            "vehicle_id": vehicle.id,
+            "driver_employee_id": driver.id,
+            "seat_capacity_snapshot": "16",
+            "route_code_snapshot": "HCM-VUNGTAU",
+            "route_name_snapshot": "Ho Chi Minh City - Vung Tau",
+            "pickup_location": "Quận 1, TP.HCM",
+            "dropoff_location": "Bãi Sau, Vũng Tàu",
+            "trip_type": "one_way",
+            "empty_return_available": True,
+            "start_datetime": "2027-04-01 01:00:00",
+            "end_datetime": "2027-04-01 05:00:00",
+            "state": "confirmed",
+        })
+
+        # Customer asks for one-way return from Vung Tau at 13:30 VN -> matches empty return!
+        res_one_way = ai_tools_booking.check_vehicle_availability(
+            self.env,
+            seat_type="16",
+            start_dt="2027-04-01 13:30",
+            end_dt="2027-04-01 16:30",
+            trip_type="one_way",
+            route_code="Vũng Tàu",
+        )
+        self.assertTrue(res_one_way["ok"])
+        self.assertTrue(res_one_way["available"])
+        self.assertTrue(res_one_way["has_empty_return_option"])
+        self.assertEqual(len(res_one_way["empty_return_matches"]), 1)
+        match = res_one_way["empty_return_matches"][0]
+        self.assertEqual(match["trip_code"], trip.name)
+        self.assertTrue(match["route_matched"])
+        self.assertIn("Vũng Tàu", match["return_from_area"])
+        # Confirm zero PII leaked
+        serialized = json.dumps(res_one_way, ensure_ascii=False)
+        self.assertNotIn("Secret VIP Customer PII", serialized)
+        self.assertNotIn("0988777666", serialized)
+
+        # Round-trip query should NOT return empty-return matches
+        res_round = ai_tools_booking.check_vehicle_availability(
+            self.env,
+            seat_type="16",
+            start_dt="2027-04-01 13:30",
+            end_dt="2027-04-02 18:00",
+            trip_type="round_trip",
+            route_code="Vũng Tàu",
+        )
+        self.assertFalse(res_round["has_empty_return_option"])
+        self.assertEqual(res_round["empty_return_matches"], [])
