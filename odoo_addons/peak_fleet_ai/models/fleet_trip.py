@@ -194,14 +194,18 @@ class FleetTrip(models.Model):
     )
     notes = fields.Text(string="Notes")
 
-    # BR-15 Snapshot Pricing — mirrors PEAK-11 get_trip_snapshot_vals() keys.
-    # NOTE: Attach route_pricing_id = fields.Many2one("fleet.route.pricing", ondelete="set null")
-    # once PR #15 (PEAK-11) is merged into main.
+    # BR-15 Snapshot Pricing — link source pricing record + copy immutable snapshot fields.
+    route_pricing_id = fields.Many2one(
+        "fleet.route.pricing",
+        string="Route Price",
+        ondelete="set null",
+        copy=False,
+    )
     route_pricing_ref_id = fields.Integer(
         string="Source Pricing ID",
         readonly=True,
         copy=False,
-        help="Tracks source fleet.route.pricing record ID before Many2one link is merged.",
+        help="Tracks source fleet.route.pricing record ID (legacy & test compatibility).",
     )
     pricing_snapshot_at = fields.Datetime(
         string="Pricing Snapshot At",
@@ -245,10 +249,69 @@ class FleetTrip(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         seq = self.env["ir.sequence"]
+        Pricing = self.env["fleet.route.pricing"]
         for vals in vals_list:
             if not vals.get("name") or vals.get("name") == "New":
                 vals["name"] = seq.next_by_code("fleet.trip") or "New"
+            # Only auto-snapshot from master pricing when caller did not pass
+            # an already-frozen BR-15 snapshot (e.g. from sale.order).
+            if vals.get("route_pricing_id") and not vals.get("pricing_snapshot_at"):
+                pricing = Pricing.browse(vals["route_pricing_id"])
+                if pricing.exists():
+                    snapshot = self._prepare_snapshot_vals(pricing)
+                    for key, value in snapshot.items():
+                        vals.setdefault(key, value)
         return super().create(vals_list)
+
+    def write(self, vals):
+        if "route_pricing_id" not in vals or "pricing_snapshot_at" in vals:
+            return super().write(vals)
+        changed = self.filtered(
+            lambda trip: trip.route_pricing_id.id != (vals["route_pricing_id"] or False)
+        )
+        if any(trip.state not in ("draft", "waiting_dispatch") for trip in changed):
+            raise UserError(_("Route price can only be changed before the trip is confirmed."))
+        unchanged = self - changed
+        result = True
+        if unchanged:
+            result = super(FleetTrip, unchanged).write(vals)
+        if changed:
+            values = dict(vals)
+            if values.get("route_pricing_id"):
+                pricing = self.env["fleet.route.pricing"].browse(values["route_pricing_id"])
+                if pricing.exists():
+                    values.update(self._prepare_snapshot_vals(pricing))
+            else:
+                values.update(self._empty_pricing_snapshot_vals())
+            result = super(FleetTrip, changed).write(values) and result
+        return result
+
+    def _empty_pricing_snapshot_vals(self):
+        return {
+            "route_pricing_ref_id": 0,
+            "pricing_snapshot_at": False,
+            "route_code_snapshot": False,
+            "route_name_snapshot": False,
+            "seat_capacity_snapshot": False,
+            "base_price_snapshot": 0.0,
+            "included_km_snapshot": 0.0,
+            "included_hours_snapshot": 0.0,
+            "extra_km_price_snapshot": 0.0,
+            "extra_hour_price_snapshot": 0.0,
+            "holiday_rate_snapshot": 1.0,
+            "night_rate_snapshot": 1.0,
+            "deposit_percent_snapshot": 30.0,
+            "toll_note_snapshot": False,
+            "currency_id": self.env.company.currency_id.id,
+        }
+
+    @api.onchange("route_pricing_id")
+    def _onchange_route_pricing_id(self):
+        for trip in self:
+            if trip.route_pricing_id:
+                trip.update(trip._prepare_snapshot_vals(trip.route_pricing_id))
+            else:
+                trip.update(trip._empty_pricing_snapshot_vals())
 
     @api.model
     def _get_turnaround_buffer_minutes(self):
@@ -269,10 +332,13 @@ class FleetTrip(models.Model):
         """Extract immutable BR-15 snapshot fields from a PEAK-11 pricing record."""
         vals = dict(pricing_record.get_trip_snapshot_vals())
         source_id = vals.pop("route_pricing_id", False)
-        if "route_pricing_id" in self._fields and source_id:
-            vals["route_pricing_id"] = source_id
-        elif source_id:
+        if source_id:
             vals["route_pricing_ref_id"] = source_id
+            if (
+                "route_pricing_id" in self._fields
+                and isinstance(pricing_record, models.BaseModel)
+            ):
+                vals["route_pricing_id"] = source_id
         vals["pricing_snapshot_at"] = fields.Datetime.now()
         return vals
 

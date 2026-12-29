@@ -35,6 +35,9 @@
         "views/fleet_vehicle_views.xml",
         "views/hr_employee_views.xml",
         "views/fleet_ai_session_views.xml",
+        "views/sale_crm_views.xml",
+        "report/trip_dispatch_report.xml",
+        "data/mail_template_data.xml",
         "data/fleet_trip_demo.xml",
     ],
     "assets": {

@@ -12,3 +12,4 @@ if odoo is not None:
     from . import test_security_checklist
     from . import test_poc_04_concurrency
     from . import test_ai_session_and_chat
+    from . import test_sale_deposit
