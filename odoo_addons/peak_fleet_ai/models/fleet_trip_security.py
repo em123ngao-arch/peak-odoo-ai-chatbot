@@ -63,6 +63,11 @@ class FleetTripSecurity(models.Model):
             raise AccessError(_("Drivers are not allowed to close or settle trips."))
         return super().action_done()
 
+    def action_open_dispatch_suggest(self):
+        if self._is_driver_only():
+            raise AccessError(_("Drivers are not allowed to open dispatch suggestions."))
+        return super().action_open_dispatch_suggest()
+
     def action_cancel(self):
         if self._is_driver_only():
             raise AccessError(_("Drivers are not allowed to cancel trips."))
