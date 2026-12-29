@@ -15,6 +15,26 @@ BUFFER_PARAM_KEY = "peak_fleet_ai.turnaround_buffer_minutes"
 VN_TZ_NAME = "Asia/Saigon"
 ACTIVE_SCHEDULING_STATES = ("confirmed", "in_progress")
 SEAT_CAPACITIES = [(str(size), f"{size} seats") for size in (4, 7, 16, 29, 45)]
+LICENSE_MAX_SEATS = {
+    "B": 7,
+    "C1": 7,
+    "C": 7,
+    "D1": 16,
+    "D2": 29,
+    "D": 45,
+}
+DEFAULT_SUGGEST_LIMIT = 10
+DEFAULT_ADJACENT_MAX_HOURS = 6
+
+
+def _parse_seat_int(value):
+    """Parse seat capacity selection/int to integer, or return None."""
+    if value in (None, False, ""):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
 
 
 def _get_zoneinfo(tz_name):
@@ -174,14 +194,18 @@ class FleetTrip(models.Model):
     )
     notes = fields.Text(string="Notes")
 
-    # BR-15 Snapshot Pricing — mirrors PEAK-11 get_trip_snapshot_vals() keys.
-    # NOTE: Attach route_pricing_id = fields.Many2one("fleet.route.pricing", ondelete="set null")
-    # once PR #15 (PEAK-11) is merged into main.
+    # BR-15 Snapshot Pricing — link source pricing record + copy immutable snapshot fields.
+    route_pricing_id = fields.Many2one(
+        "fleet.route.pricing",
+        string="Route Price",
+        ondelete="set null",
+        copy=False,
+    )
     route_pricing_ref_id = fields.Integer(
         string="Source Pricing ID",
         readonly=True,
         copy=False,
-        help="Tracks source fleet.route.pricing record ID before Many2one link is merged.",
+        help="Tracks source fleet.route.pricing record ID (legacy & test compatibility).",
     )
     pricing_snapshot_at = fields.Datetime(
         string="Pricing Snapshot At",
@@ -225,10 +249,69 @@ class FleetTrip(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         seq = self.env["ir.sequence"]
+        Pricing = self.env["fleet.route.pricing"]
         for vals in vals_list:
             if not vals.get("name") or vals.get("name") == "New":
                 vals["name"] = seq.next_by_code("fleet.trip") or "New"
+            # Only auto-snapshot from master pricing when caller did not pass
+            # an already-frozen BR-15 snapshot (e.g. from sale.order).
+            if vals.get("route_pricing_id") and not vals.get("pricing_snapshot_at"):
+                pricing = Pricing.browse(vals["route_pricing_id"])
+                if pricing.exists():
+                    snapshot = self._prepare_snapshot_vals(pricing)
+                    for key, value in snapshot.items():
+                        vals.setdefault(key, value)
         return super().create(vals_list)
+
+    def write(self, vals):
+        if "route_pricing_id" not in vals or "pricing_snapshot_at" in vals:
+            return super().write(vals)
+        changed = self.filtered(
+            lambda trip: trip.route_pricing_id.id != (vals["route_pricing_id"] or False)
+        )
+        if any(trip.state not in ("draft", "waiting_dispatch") for trip in changed):
+            raise UserError(_("Route price can only be changed before the trip is confirmed."))
+        unchanged = self - changed
+        result = True
+        if unchanged:
+            result = super(FleetTrip, unchanged).write(vals)
+        if changed:
+            values = dict(vals)
+            if values.get("route_pricing_id"):
+                pricing = self.env["fleet.route.pricing"].browse(values["route_pricing_id"])
+                if pricing.exists():
+                    values.update(self._prepare_snapshot_vals(pricing))
+            else:
+                values.update(self._empty_pricing_snapshot_vals())
+            result = super(FleetTrip, changed).write(values) and result
+        return result
+
+    def _empty_pricing_snapshot_vals(self):
+        return {
+            "route_pricing_ref_id": 0,
+            "pricing_snapshot_at": False,
+            "route_code_snapshot": False,
+            "route_name_snapshot": False,
+            "seat_capacity_snapshot": False,
+            "base_price_snapshot": 0.0,
+            "included_km_snapshot": 0.0,
+            "included_hours_snapshot": 0.0,
+            "extra_km_price_snapshot": 0.0,
+            "extra_hour_price_snapshot": 0.0,
+            "holiday_rate_snapshot": 1.0,
+            "night_rate_snapshot": 1.0,
+            "deposit_percent_snapshot": 30.0,
+            "toll_note_snapshot": False,
+            "currency_id": self.env.company.currency_id.id,
+        }
+
+    @api.onchange("route_pricing_id")
+    def _onchange_route_pricing_id(self):
+        for trip in self:
+            if trip.route_pricing_id:
+                trip.update(trip._prepare_snapshot_vals(trip.route_pricing_id))
+            else:
+                trip.update(trip._empty_pricing_snapshot_vals())
 
     @api.model
     def _get_turnaround_buffer_minutes(self):
@@ -249,10 +332,13 @@ class FleetTrip(models.Model):
         """Extract immutable BR-15 snapshot fields from a PEAK-11 pricing record."""
         vals = dict(pricing_record.get_trip_snapshot_vals())
         source_id = vals.pop("route_pricing_id", False)
-        if "route_pricing_id" in self._fields and source_id:
-            vals["route_pricing_id"] = source_id
-        elif source_id:
+        if source_id:
             vals["route_pricing_ref_id"] = source_id
+            if (
+                "route_pricing_id" in self._fields
+                and isinstance(pricing_record, models.BaseModel)
+            ):
+                vals["route_pricing_id"] = source_id
         vals["pricing_snapshot_at"] = fields.Datetime.now()
         return vals
 
@@ -311,59 +397,95 @@ class FleetTrip(models.Model):
         self._check_resource_overlap()
         self._check_driver_leave()
         self._check_driver_license_expiry()
+        self._check_driver_license_class()
         self._check_vehicle_maintenance()
 
-    def _check_resource_overlap(self):
-        self.ensure_one()
-        buffer_delta = timedelta(minutes=self._get_turnaround_buffer_minutes())
-        rec_start = _to_aware_utc(self.start_datetime)
-        rec_end_buf = _to_aware_utc(self.end_datetime) + buffer_delta
+    def _find_resource_conflicts(
+        self,
+        vehicle=False,
+        driver=False,
+        start_dt=None,
+        end_dt=None,
+        exclude_trip_id=None,
+    ):
+        """Return (conflicting_trips, buffer_minutes) overlapping [start_dt, end_dt + buffer]."""
+        if not start_dt or not end_dt or (not vehicle and not driver):
+            return self.browse(), self._get_turnaround_buffer_minutes()
+        buffer_minutes = self._get_turnaround_buffer_minutes()
+        buffer_delta = timedelta(minutes=buffer_minutes)
+        rec_start = _to_aware_utc(start_dt)
+        rec_end_buf = _to_aware_utc(end_dt) + buffer_delta
         rec_start_naive = rec_start.replace(tzinfo=None)
         rec_end_buf_naive = rec_end_buf.replace(tzinfo=None)
 
         domain = [
-            ("id", "!=", self.id),
             ("state", "in", ACTIVE_SCHEDULING_STATES),
             ("referral_mode", "!=", "outbound_partner"),
             ("start_datetime", "<", rec_end_buf_naive),
             ("end_datetime", ">", rec_start_naive - buffer_delta),
-            "|",
-            ("vehicle_id", "=", self.vehicle_id.id),
-            ("driver_employee_id", "=", self.driver_employee_id.id),
         ]
-        conflicts = self.search(domain)
+        if exclude_trip_id:
+            domain.append(("id", "!=", exclude_trip_id))
+        if vehicle and driver:
+            domain.extend([
+                "|",
+                ("vehicle_id", "=", vehicle.id),
+                ("driver_employee_id", "=", driver.id),
+            ])
+        elif vehicle:
+            domain.append(("vehicle_id", "=", vehicle.id))
+        else:
+            domain.append(("driver_employee_id", "=", driver.id))
+
+        conflicts = self.sudo().search(domain)
+        matched = self.browse()
         for other in conflicts:
             other_start = _to_aware_utc(other.start_datetime)
             other_end_buf = _to_aware_utc(other.end_datetime) + buffer_delta
             if other_start < rec_end_buf and other_end_buf > rec_start:
-                resources = []
-                if other.vehicle_id == self.vehicle_id:
-                    resources.append(_("vehicle %s") % (self.vehicle_id.display_name,))
-                if other.driver_employee_id == self.driver_employee_id:
-                    resources.append(_("driver %s") % (self.driver_employee_id.display_name,))
-                raise ValidationError(
-                    _(
-                        "Schedule conflict on %(res)s with trip %(trip)s "
-                        "(%(start)s - %(end)s UTC+7, including %(buf)s min turnaround buffer)."
-                    )
-                    % {
-                        "res": ", ".join(resources),
-                        "trip": other.name,
-                        "start": _format_local_dt(other.start_datetime),
-                        "end": _format_local_dt(other.end_datetime),
-                        "buf": self._get_turnaround_buffer_minutes(),
-                    }
-                )
+                matched |= other
+        return matched, buffer_minutes
 
-    def _check_driver_leave(self):
+    def _check_resource_overlap(self):
         self.ensure_one()
-        if "hr.leave" not in self.env:
-            return
-        driver = self.driver_employee_id
-        tz_name = driver.tz or self.env.user.tz or VN_TZ_NAME
-        trip_start = _to_aware_utc(self.start_datetime)
-        trip_end = _to_aware_utc(self.end_datetime)
+        conflicts, buffer_minutes = self._find_resource_conflicts(
+            vehicle=self.vehicle_id,
+            driver=self.driver_employee_id,
+            start_dt=self.start_datetime,
+            end_dt=self.end_datetime,
+            exclude_trip_id=self.id,
+        )
+        buffer_delta = timedelta(minutes=buffer_minutes)
+        for other in conflicts:
+            other_end_buf = _to_aware_utc(other.end_datetime) + buffer_delta
+            resources = []
+            if other.vehicle_id == self.vehicle_id:
+                resources.append(_("vehicle %s") % (self.vehicle_id.display_name,))
+            if other.driver_employee_id == self.driver_employee_id:
+                resources.append(_("driver %s") % (self.driver_employee_id.display_name,))
+            raise ValidationError(
+                _(
+                    "Schedule conflict on %(res)s with trip %(trip)s "
+                    "(%(start)s - %(end)s UTC+7). "
+                    "Please leave at least %(buf)s minutes between trips for vehicle turnaround/rest "
+                    "(available from %(avail_from)s UTC+7)."
+                )
+                % {
+                    "res": ", ".join(resources),
+                    "trip": other.name,
+                    "start": _format_local_dt(other.start_datetime),
+                    "end": _format_local_dt(other.end_datetime),
+                    "buf": buffer_minutes,
+                    "avail_from": _format_local_dt(other_end_buf),
+                }
+            )
 
+    def _find_driver_leave_conflict(self, driver, start_dt, end_dt):
+        """Return first approved hr.leave overlapping [start_dt, end_dt], or None."""
+        if "hr.leave" not in self.env or not driver or not start_dt or not end_dt:
+            return None
+        trip_start = _to_aware_utc(start_dt)
+        trip_end = _to_aware_utc(end_dt)
         leaves = self.env["hr.leave"].sudo().search([
             ("employee_id", "=", driver.id),
             ("state", "=", "validate"),
@@ -374,30 +496,64 @@ class FleetTrip(models.Model):
             leave_start = _to_aware_utc(leave.date_from)
             leave_end = _to_aware_utc(leave.date_to)
             if leave_start < trip_end and leave_end > trip_start:
-                raise ValidationError(
-                    _(
-                        "Driver %(driver)s has approved leave from %(start)s to %(end)s (%(tz)s)."
-                    )
-                    % {
-                        "driver": driver.display_name,
-                        "start": _format_local_dt(leave.date_from, tz_name),
-                        "end": _format_local_dt(leave.date_to, tz_name),
-                        "tz": tz_name,
-                    }
+                return leave
+        return None
+
+    def _check_driver_leave(self):
+        self.ensure_one()
+        driver = self.driver_employee_id
+        leave = self._find_driver_leave_conflict(driver, self.start_datetime, self.end_datetime)
+        if leave:
+            tz_name = driver.tz or self.env.user.tz or VN_TZ_NAME
+            raise ValidationError(
+                _(
+                    "Driver %(driver)s has approved leave from %(start)s to %(end)s (%(tz)s)."
                 )
+                % {
+                    "driver": driver.display_name,
+                    "start": _format_local_dt(leave.date_from, tz_name),
+                    "end": _format_local_dt(leave.date_to, tz_name),
+                    "tz": tz_name,
+                }
+            )
+
+    def _evaluate_driver_license(self, driver, end_dt, vehicle=False, require_license=False):
+        """Check driver license expiry (VN date) and class tier against vehicle seats."""
+        if not driver or not end_dt:
+            return False, "missing", {}
+        tz_name = driver.tz or self.env.user.tz or VN_TZ_NAME
+        expiry = getattr(driver, "peak_driver_license_expiry", False)
+        if expiry:
+            trip_end_local_date = _to_aware_utc(end_dt).astimezone(
+                _get_zoneinfo(tz_name)
+            ).date()
+            if expiry < trip_end_local_date:
+                return False, "expired", {
+                    "expiry": expiry,
+                    "end": trip_end_local_date,
+                    "tz": tz_name,
+                }
+        if vehicle:
+            driver_class = getattr(driver, "peak_driver_license_class", False)
+            seat_int = _parse_seat_int(getattr(vehicle, "peak_seat_class", False))
+            if seat_int:
+                if require_license and not driver_class:
+                    return False, "missing_license", {"seat_class": seat_int}
+                if driver_class:
+                    max_seats = LICENSE_MAX_SEATS.get(driver_class, 0)
+                    if max_seats < seat_int:
+                        return False, "insufficient_class", {
+                            "license": driver_class,
+                            "seat_class": seat_int,
+                        }
+        return True, None, {}
 
     def _check_driver_license_expiry(self):
         """Block dispatch if driver license expires before trip ends (VN date)."""
         self.ensure_one()
         driver = self.driver_employee_id
-        expiry = getattr(driver, "peak_driver_license_expiry", False)
-        if not expiry:
-            return
-        tz_name = driver.tz or self.env.user.tz or VN_TZ_NAME
-        trip_end_local_date = _to_aware_utc(self.end_datetime).astimezone(
-            _get_zoneinfo(tz_name)
-        ).date()
-        if expiry < trip_end_local_date:
+        valid, reason, meta = self._evaluate_driver_license(driver, self.end_datetime)
+        if not valid and reason == "expired":
             raise ValidationError(
                 _(
                     "Driver %(driver)s license expired on %(expiry)s "
@@ -405,25 +561,45 @@ class FleetTrip(models.Model):
                 )
                 % {
                     "driver": driver.display_name,
-                    "expiry": expiry,
-                    "end": trip_end_local_date,
-                    "tz": tz_name,
+                    "expiry": meta["expiry"],
+                    "end": meta["end"],
+                    "tz": meta["tz"],
                 }
             )
 
-    def _check_vehicle_maintenance(self):
-        """Hook for PEAK-18 (maintenance_ext.py) to block vehicles under repair."""
+    def _check_driver_license_class(self):
+        """Block dispatch if driver license tier is lower than vehicle seat class."""
         self.ensure_one()
+        driver = self.driver_employee_id
         vehicle = self.vehicle_id
-        if getattr(vehicle, "peak_maintenance_locked", False):
+        valid, reason, meta = self._evaluate_driver_license(
+            driver, self.end_datetime, vehicle=vehicle
+        )
+        if not valid and reason == "insufficient_class":
             raise ValidationError(
-                _("Vehicle %s is currently locked for maintenance.") % (vehicle.display_name,)
+                _(
+                    "Driver %(driver)s license class %(license)s is not valid "
+                    "for %(seats)s-seat vehicle %(vehicle)s."
+                )
+                % {
+                    "driver": driver.display_name,
+                    "license": meta["license"],
+                    "seats": meta["seat_class"],
+                    "vehicle": vehicle.display_name,
+                }
             )
+
+    def _find_vehicle_maintenance_issue(self, vehicle):
+        """Return ('locked'|'request'|None, open_request_or_False) for a vehicle."""
+        if not vehicle:
+            return "missing", False
+        if getattr(vehicle, "peak_maintenance_locked", False):
+            return "locked", False
         if "maintenance.request" not in self.env:
-            return
+            return None, False
         MaintenanceRequest = self.env["maintenance.request"].sudo()
         if "vehicle_id" not in MaintenanceRequest._fields:
-            return
+            return None, False
         open_requests = MaintenanceRequest.search([
             ("vehicle_id", "=", vehicle.id),
         ]).filtered(
@@ -431,11 +607,24 @@ class FleetTrip(models.Model):
             and not (req.stage_id and req.stage_id.fold)
         )
         if open_requests:
+            return "request", open_requests[0]
+        return None, False
+
+    def _check_vehicle_maintenance(self):
+        """Hook for PEAK-18 (maintenance_ext.py) to block vehicles under repair."""
+        self.ensure_one()
+        vehicle = self.vehicle_id
+        issue, open_req = self._find_vehicle_maintenance_issue(vehicle)
+        if issue == "locked":
+            raise ValidationError(
+                _("Vehicle %s is currently locked for maintenance.") % (vehicle.display_name,)
+            )
+        if issue == "request":
             raise ValidationError(
                 _("Vehicle %(vehicle)s has an open maintenance request: %(req)s.")
                 % {
                     "vehicle": vehicle.display_name,
-                    "req": open_requests[0].display_name,
+                    "req": open_req.display_name,
                 }
             )
 
@@ -509,3 +698,286 @@ class FleetTrip(models.Model):
                 raise UserError(_("Completed trips cannot be cancelled."))
             rec.state = "cancelled"
         return True
+
+    def _parse_suggest_params(self, trip_or_params=None):
+        """Normalize trip record or dict params for suggest_vehicle_driver()."""
+        source_trip = self.browse()
+        if trip_or_params is None:
+            if len(self) == 1:
+                source_trip = self
+            params = {}
+        elif isinstance(trip_or_params, models.BaseModel):
+            source_trip = trip_or_params[:1]
+            params = {}
+        elif isinstance(trip_or_params, dict):
+            params = dict(trip_or_params)
+        else:
+            raise ValidationError(_("Unsupported input for suggest_vehicle_driver."))
+
+        raw_start = params.get("start_datetime") or (
+            source_trip.start_datetime if source_trip else False
+        )
+        raw_end = params.get("end_datetime") or (
+            source_trip.end_datetime if source_trip else False
+        )
+        start_dt = (
+            fields.Datetime.to_datetime(raw_start)
+            if isinstance(raw_start, str)
+            else raw_start
+        )
+        end_dt = (
+            fields.Datetime.to_datetime(raw_end)
+            if isinstance(raw_end, str)
+            else raw_end
+        )
+        raw_seat = (
+            params.get("seat_capacity")
+            or params.get("seat_class")
+            or params.get("seat_capacity_snapshot")
+            or (source_trip.seat_capacity_snapshot if source_trip else False)
+        )
+        exclude_trip_id = (
+            params.get("exclude_trip_id")
+            or params.get("trip_id")
+            or (source_trip.id if source_trip else False)
+        )
+        exclude_vehicle_ids = set(params.get("exclude_vehicle_ids") or ())
+        limit = max(1, int(params.get("limit") or DEFAULT_SUGGEST_LIMIT))
+        search_adjacent = bool(params.get("search_adjacent", True))
+        adjacent_max_hours = max(
+            1, int(params.get("adjacent_max_hours") or DEFAULT_ADJACENT_MAX_HOURS)
+        )
+        return {
+            "start_dt": start_dt,
+            "end_dt": end_dt,
+            "req_seat": _parse_seat_int(raw_seat),
+            "exclude_trip_id": exclude_trip_id,
+            "exclude_vehicle_ids": exclude_vehicle_ids,
+            "limit": limit,
+            "search_adjacent": search_adjacent,
+            "adjacent_max_hours": adjacent_max_hours,
+        }
+
+    def _get_candidate_drivers(self, vehicles):
+        """Return active employees eligible to drive contract fleet trips."""
+        assigned_driver_ids = set(vehicles.mapped("driver_employee_id").ids)
+        group_driver = self.env.ref("peak_fleet_ai.group_peak_fleet_driver", raise_if_not_found=False)
+        group_sales = self.env.ref("peak_fleet_ai.group_peak_fleet_sales", raise_if_not_found=False)
+        group_manager = self.env.ref("peak_fleet_ai.group_peak_fleet_manager", raise_if_not_found=False)
+        employees = self.env["hr.employee"].sudo().search([("active", "=", True)], order="id asc")
+        candidates = self.env["hr.employee"].browse()
+        for emp in employees:
+            if getattr(emp, "peak_driver_license_class", False) or emp.id in assigned_driver_ids:
+                candidates |= emp
+                continue
+            user = emp.user_id
+            if (
+                user
+                and group_driver
+                and group_driver in user.group_ids
+                and (not group_manager or group_manager not in user.group_ids)
+                and (not group_sales or group_sales not in user.group_ids)
+            ):
+                candidates |= emp
+        return candidates
+
+    def _collect_suggest_pairs(
+        self,
+        vehicles,
+        drivers,
+        start_dt,
+        end_dt,
+        exclude_trip_id,
+        req_seat,
+    ):
+        """Collect (exact_pairs, upgrade_pairs) available in [start_dt, end_dt]."""
+        free_drivers = [
+            d for d in drivers
+            if self._find_driver_leave_conflict(d, start_dt, end_dt) is None
+            and self._evaluate_driver_license(d, end_dt)[0]
+            and not self._find_resource_conflicts(
+                driver=d,
+                start_dt=start_dt,
+                end_dt=end_dt,
+                exclude_trip_id=exclude_trip_id,
+            )[0]
+        ]
+        if not free_drivers:
+            return [], []
+
+        free_vehicles = [
+            v for v in vehicles
+            if not self._find_resource_conflicts(
+                vehicle=v,
+                start_dt=start_dt,
+                end_dt=end_dt,
+                exclude_trip_id=exclude_trip_id,
+            )[0]
+        ]
+
+        exact_vehicles = []
+        upgrade_vehicles = []
+        for v in free_vehicles:
+            v_seat = _parse_seat_int(getattr(v, "peak_seat_class", False))
+            if req_seat is None:
+                exact_vehicles.append(v)
+            elif v_seat == req_seat:
+                exact_vehicles.append(v)
+            elif v_seat and v_seat > req_seat:
+                upgrade_vehicles.append((v_seat, v.id, v))
+
+        upgrade_vehicles = [item[2] for item in sorted(upgrade_vehicles, key=lambda x: (x[0], x[1]))]
+
+        def _pair_list(vehicle_list, match_type):
+            results = []
+            for v in vehicle_list:
+                compatible = [
+                    d for d in free_drivers
+                    if self._evaluate_driver_license(
+                        d, end_dt, vehicle=v, require_license=True
+                    )[0]
+                ]
+                if not compatible:
+                    continue
+                compatible.sort(
+                    key=lambda d: (
+                        0 if v.driver_employee_id == d else 1,
+                        LICENSE_MAX_SEATS.get(getattr(d, "peak_driver_license_class", False), 99),
+                        d.id,
+                    )
+                )
+                chosen_driver = compatible[0]
+                v_seat = _parse_seat_int(getattr(v, "peak_seat_class", False))
+                if match_type == "exact":
+                    reason = _(
+                        "Available %(seats)s-seat vehicle %(vehicle)s + driver %(driver)s."
+                    ) % {
+                        "seats": v_seat or "?",
+                        "vehicle": v.display_name,
+                        "driver": chosen_driver.display_name,
+                    }
+                else:
+                    reason = _(
+                        "All %(req)s-seat vehicles booked; upgraded to %(seats)s-seat %(vehicle)s."
+                    ) % {
+                        "req": req_seat,
+                        "seats": v_seat,
+                        "vehicle": v.display_name,
+                    }
+                results.append({
+                    "vehicle_id": v.id,
+                    "driver_employee_id": chosen_driver.id,
+                    "match_type": match_type,
+                    "reason": reason,
+                })
+            return results
+
+        return _pair_list(exact_vehicles, "exact"), _pair_list(upgrade_vehicles, "upgrade_seat")
+
+    def suggest_vehicle_driver(self, trip_or_params=None):
+        """Return valid (vehicle, driver) pairs honoring BR-01/BR-02 constraints (PEAK-50).
+
+        Returns a list of dicts:
+            [{vehicle_id, driver_employee_id, match_type, reason, ...}]
+        where match_type is 'exact', 'upgrade_seat', or 'adjacent_time'.
+        """
+        parsed = self._parse_suggest_params(trip_or_params)
+        start_dt = parsed["start_dt"]
+        end_dt = parsed["end_dt"]
+        if not start_dt or not end_dt or end_dt <= start_dt:
+            return []
+
+        all_vehicles = self.env["fleet.vehicle"].sudo().search([("active", "=", True)], order="id asc")
+        candidate_drivers = self._get_candidate_drivers(all_vehicles)
+        healthy_vehicles = all_vehicles.filtered(
+            lambda v: v.id not in parsed["exclude_vehicle_ids"]
+            and self._find_vehicle_maintenance_issue(v)[0] is None
+        )
+        if not healthy_vehicles or not candidate_drivers:
+            return []
+
+        req_seat = parsed["req_seat"]
+        exclude_trip_id = parsed["exclude_trip_id"]
+        limit = parsed["limit"]
+
+        exact_pairs, upgrade_pairs = self._collect_suggest_pairs(
+            healthy_vehicles,
+            candidate_drivers,
+            start_dt,
+            end_dt,
+            exclude_trip_id,
+            req_seat,
+        )
+        if exact_pairs:
+            return exact_pairs[:limit]
+        if upgrade_pairs:
+            return upgrade_pairs[:limit]
+
+        if not parsed["search_adjacent"]:
+            return []
+
+        duration = end_dt - start_dt
+        max_h = parsed["adjacent_max_hours"]
+        offsets = list(range(1, max_h + 1)) + [-h for h in range(1, max_h + 1)]
+        for offset in offsets:
+            cand_start = start_dt + timedelta(hours=offset)
+            cand_end = cand_start + duration
+            adj_exact, adj_upgrade = self._collect_suggest_pairs(
+                healthy_vehicles,
+                candidate_drivers,
+                cand_start,
+                cand_end,
+                exclude_trip_id,
+                req_seat,
+            )
+            chosen = adj_exact or adj_upgrade
+            if chosen:
+                slot_label = "%s - %s UTC+7" % (
+                    _format_local_dt(cand_start),
+                    _format_local_dt(cand_end),
+                )
+                for item in chosen:
+                    item["match_type"] = "adjacent_time"
+                    item["suggested_start_datetime"] = cand_start
+                    item["suggested_end_datetime"] = cand_end
+                    item["reason"] = _(
+                        "Requested slot is fully booked; next available time: %(slot)s."
+                    ) % {
+                        "slot": slot_label,
+                    }
+                return chosen[:limit]
+        return []
+
+    def action_open_dispatch_suggest(self):
+        """Open 1-click Vehicle & Driver suggestion wizard for this trip (PEAK-51)."""
+        self.ensure_one()
+        self.check_access("write")
+        if self.state not in ("draft", "waiting_dispatch"):
+            raise UserError(_("Suggestions can only be applied on draft or waiting-dispatch trips."))
+        if self.referral_mode == "outbound_partner":
+            raise UserError(_("Outbound partner trips do not require internal vehicle or driver dispatch."))
+
+        suggestions = self.suggest_vehicle_driver(self)
+        line_vals = []
+        for item in suggestions:
+            line_vals.append((0, 0, {
+                "vehicle_id": item["vehicle_id"],
+                "driver_employee_id": item["driver_employee_id"],
+                "match_type": item["match_type"],
+                "reason": item["reason"],
+                "suggested_start_datetime": item.get("suggested_start_datetime"),
+                "suggested_end_datetime": item.get("suggested_end_datetime"),
+            }))
+
+        wizard = self.env["fleet.trip.suggest.wizard"].create({
+            "trip_id": self.id,
+            "line_ids": line_vals,
+        })
+        return {
+            "name": _("Suggest Vehicle & Driver — %s") % (self.name,),
+            "type": "ir.actions.act_window",
+            "res_model": "fleet.trip.suggest.wizard",
+            "res_id": wizard.id,
+            "view_mode": "form",
+            "target": "new",
+        }
