@@ -278,18 +278,22 @@ def _find_empty_return_matches(
             ):
                 route_matched = True
 
-        matches.append({
-            "trip_code": trip.name,
-            "seat_class": trip_seat,
-            "available_from_vn": _format_utc_naive_to_vn_str(trip.end_datetime),
-            "return_from_area": trip.dropoff_location or "",
-            "return_to_area": trip.pickup_location or "",
-            "route_matched": route_matched,
-            "priority_note": "Xe tiện chuyến chiều về rỗng — ưu tiên giới thiệu cho khách.",
-        })
+        matches.append((
+            not route_matched,
+            trip.end_datetime,
+            {
+                "trip_code": trip.name,
+                "seat_class": trip_seat,
+                "available_from_vn": _format_utc_naive_to_vn_str(trip.end_datetime),
+                "return_from_area": trip.dropoff_location or "",
+                "return_to_area": trip.pickup_location or "",
+                "route_matched": route_matched,
+                "priority_note": "Xe tiện chuyến chiều về rỗng — ưu tiên giới thiệu cho khách.",
+            },
+        ))
 
-    matches.sort(key=lambda m: (not m["route_matched"], m["available_from_vn"]))
-    return matches
+    matches.sort(key=lambda item: (item[0], item[1]))
+    return [item[2] for item in matches]
 
 
 def _get_turnaround_buffer_minutes(env):
@@ -371,6 +375,8 @@ def check_vehicle_availability(
         ("end_datetime", ">", req_start_utc - buffer_delta),
     ])
 
+    # Keep active trips assigned to maintenance-locked vehicles inside occupied_slots
+    # so the remaining healthy pool covers displaced bookings (anti-overbook, aligned with PR #26).
     occupied_slots = 0
     for trip in candidates:
         trip_seat = trip.seat_capacity_snapshot or (
@@ -424,14 +430,20 @@ def _ensure_booking_write_access(env):
 
 
 def _get_or_create_charter_service_product(env):
-    """Return reusable service product for charter quotation lines."""
+    """Return reusable service product for charter quotation lines (aligned with PEAK-17)."""
+    SaleOrder = env["sale.order"]
+    if hasattr(SaleOrder, "_get_or_create_charter_service_product"):
+        return SaleOrder._get_or_create_charter_service_product()
     Product = env["product.product"].sudo()
-    product = Product.search([("default_code", "=", "PEAK_CHARTER_SERVICE")], limit=1)
+    product = Product.search(
+        [("default_code", "in", ("PEAK-CHARTER-SVC", "PEAK_CHARTER_SERVICE")), ("type", "=", "service")],
+        limit=1,
+    )
     if product:
         return product
     return Product.create({
-        "name": "Dịch vụ thuê xe hợp đồng PEAK",
-        "default_code": "PEAK_CHARTER_SERVICE",
+        "name": "PEAK Charter Transport Service",
+        "default_code": "PEAK-CHARTER-SVC",
         "type": "service",
         "sale_ok": True,
         "purchase_ok": False,
@@ -724,7 +736,13 @@ def _pick_handover_sales_user(env):
     return admin.sudo() if admin else env.user.sudo()
 
 
-def _lock_session_for_handover(session, lead=None, reason=None, sentiment=None):
+def _lock_session_for_handover(
+    session,
+    lead=None,
+    reason=None,
+    sentiment=None,
+    assigned_user=None,
+):
     """Mark a real PEAK-15 fleet.ai.session record or duck-typed session object as handed over."""
     if session is None:
         return False
@@ -750,6 +768,12 @@ def _lock_session_for_handover(session, lead=None, reason=None, sentiment=None):
             mapped_sent = "negative" if sentiment == "urgent" and "urgent" not in allowed_sent else sentiment
             if mapped_sent in allowed_sent:
                 vals["sentiment"] = mapped_sent
+        if (
+            assigned_user
+            and "assigned_user_id" in fields_map
+            and not getattr(session, "assigned_user_id", False)
+        ):
+            vals["assigned_user_id"] = assigned_user.id
         if lead and "lead_id" in fields_map and not session.lead_id:
             vals["lead_id"] = lead.id
         if vals:
@@ -760,6 +784,12 @@ def _lock_session_for_handover(session, lead=None, reason=None, sentiment=None):
         setattr(session, "handover_active", True)
     if hasattr(session, "bot_paused"):
         setattr(session, "bot_paused", True)
+    if hasattr(session, "handoff_reason") and reason and not getattr(session, "handoff_reason", False):
+        setattr(session, "handoff_reason", reason)
+    if hasattr(session, "sentiment") and sentiment:
+        setattr(session, "sentiment", sentiment)
+    if hasattr(session, "assigned_user_id") and assigned_user and not getattr(session, "assigned_user_id", False):
+        setattr(session, "assigned_user_id", assigned_user.id)
     if hasattr(session, "state"):
         setattr(session, "state", "handoff" if hasattr(session, "bot_paused") else "handover")
     return True
@@ -818,7 +848,13 @@ def escalate_to_human(
             "description": handover_note,
         })
 
-    _lock_session_for_handover(session, lead=lead)
+    _lock_session_for_handover(
+        session,
+        lead=lead,
+        reason=cleaned_reason,
+        sentiment=cleaned_sentiment,
+        assigned_user=sales_user,
+    )
 
     activity = lead.activity_schedule(
         "mail.mail_activity_data_todo",
@@ -829,9 +865,13 @@ def escalate_to_human(
 
     email_queued = False
     template = env.ref("peak_fleet_ai.mail_template_ai_handover", raise_if_not_found=False)
-    if template and sales_user.email:
+    recipient_email = (lead.user_id.email or sales_user.email or "").strip()
+    if template and recipient_email:
         try:
-            template.sudo().send_mail(lead.id, force_send=False)
+            send_kwargs = {"force_send": False}
+            if not lead.user_id.email:
+                send_kwargs["email_values"] = {"email_to": recipient_email}
+            template.sudo().send_mail(lead.id, **send_kwargs)
             email_queued = True
         except Exception as err:
             _logger.warning(

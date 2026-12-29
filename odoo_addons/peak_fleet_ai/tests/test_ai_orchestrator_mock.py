@@ -725,15 +725,68 @@ class TestAIOrchestratorMock(TransactionCase):
         self.assertFalse(res_round["has_empty_return_option"])
         self.assertEqual(res_round["empty_return_matches"], [])
 
+        # Cross-year sort check: 31/12/2026 23:00 VN must come BEFORE 01/01/2027 01:00 VN
+        veh2 = self.env["fleet.vehicle"].create({
+            "model_id": vehicle.model_id.id,
+            "license_plate": "51B-999.42",
+            "peak_seat_class": "16",
+            "driver_employee_id": driver.id,
+        })
+        drv2 = self.env["hr.employee"].create({
+            "name": "PEAK42 Second Driver",
+            "tz": "Asia/Saigon",
+        })
+        trip_2027 = self.env["fleet.trip"].create({
+            "partner_id": secret_customer.id,
+            "vehicle_id": veh2.id,
+            "driver_employee_id": drv2.id,
+            "seat_capacity_snapshot": "16",
+            "route_code_snapshot": "HCM-VUNGTAU",
+            "route_name_snapshot": "Ho Chi Minh City - Vung Tau",
+            "pickup_location": "Quận 1, TP.HCM",
+            "dropoff_location": "Bãi Sau, Vũng Tàu",
+            "trip_type": "one_way",
+            "empty_return_available": True,
+            "start_datetime": "2026-12-31 14:00:00",
+            "end_datetime": "2026-12-31 18:00:00",  # 01/01/2027 01:00 VN
+            "state": "confirmed",
+        })
+        trip_2026 = self.env["fleet.trip"].create({
+            "partner_id": secret_customer.id,
+            "vehicle_id": vehicle.id,
+            "driver_employee_id": driver.id,
+            "seat_capacity_snapshot": "16",
+            "route_code_snapshot": "HCM-VUNGTAU",
+            "route_name_snapshot": "Ho Chi Minh City - Vung Tau",
+            "pickup_location": "Quận 1, TP.HCM",
+            "dropoff_location": "Bãi Sau, Vũng Tàu",
+            "trip_type": "one_way",
+            "empty_return_available": True,
+            "start_datetime": "2026-12-31 12:00:00",
+            "end_datetime": "2026-12-31 16:00:00",  # 31/12/2026 23:00 VN
+            "state": "confirmed",
+        })
+        res_nye = ai_tools_booking.check_vehicle_availability(
+            self.env,
+            seat_type="16",
+            start_dt="2027-01-01 01:00",
+            end_dt="2027-01-01 05:00",
+            trip_type="one_way",
+            route_code="Vũng Tàu",
+        )
+        self.assertEqual(
+            [m["trip_code"] for m in res_nye["empty_return_matches"]],
+            [trip_2026.name, trip_2027.name],
+        )
+        self.assertEqual(res_nye["empty_return_matches"][0]["available_from_vn"], "31/12/2026 23:00")
+        self.assertEqual(res_nye["empty_return_matches"][1]["available_from_vn"], "01/01/2027 01:00")
+
     @patch("odoo.addons.peak_fleet_ai.services.gemini_client.generate_chat_with_tools")
     def test_13_escalate_to_human_creates_activity_and_locks_bot(self, mock_gen):
-        class _DummySession:
-            def __init__(self):
-                self.handover_active = False
-                self.state = "open"
-                self.lead_id = False
-
-        session = _DummySession()
+        session = self.env["fleet.ai.session"].create({
+            "channel": "customer",
+            "user_id": self.env.user.id,
+        })
         mock_gen.side_effect = [
             {
                 "ok": True,
@@ -789,8 +842,11 @@ class TestAIOrchestratorMock(TransactionCase):
         )
         self.assertTrue(res["ok"])
         self.assertTrue(res["handover"])
-        self.assertTrue(session.handover_active)
-        self.assertEqual(session.state, "handover")
+        self.assertTrue(session.bot_paused)
+        self.assertEqual(session.state, "handoff")
+        self.assertEqual(session.handoff_reason, "customer_complaint")
+        self.assertEqual(session.sentiment, "negative")
+        self.assertTrue(session.assigned_user_id)
         self.assertEqual(mock_gen.call_count, 2)
 
         tool_res = res["tool_events"][0]["result"]
@@ -801,6 +857,8 @@ class TestAIOrchestratorMock(TransactionCase):
         self.assertTrue(activity.exists())
         self.assertEqual(activity.res_model, "crm.lead")
         self.assertEqual(activity.res_id, lead.id)
+        self.assertEqual(session.lead_id, lead)
+        self.assertEqual(session.assigned_user_id.id, tool_res["assigned_user_id"])
 
         # Follow-up message on handed-over session must NOT call Gemini again
         res_locked = ai_orchestrator.handle_user_message(
