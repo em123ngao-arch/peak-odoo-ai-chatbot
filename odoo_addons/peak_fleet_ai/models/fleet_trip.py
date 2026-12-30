@@ -1158,7 +1158,7 @@ class FleetTrip(models.Model):
             if reason and reason not in (req.description or ""):
                 req.description = ("%s\n%s" % (req.description or "", reason)).strip()
             return req
-        return MaintReq.create({
+        create_vals = {
             "name": _("Breakdown: %(veh)s (%(trip)s)") % {
                 "veh": vehicle.display_name,
                 "trip": self.name,
@@ -1167,7 +1167,10 @@ class FleetTrip(models.Model):
             "peak_trip_id": self.id,
             "maintenance_type": "corrective",
             "description": reason,
-        })
+        }
+        if self.driver_employee_id and "employee_id" in MaintReq._fields:
+            create_vals["employee_id"] = self.driver_employee_id.id
+        return MaintReq.create(create_vals)
 
     def report_breakdown_only(self, reason):
         """Save breakdown report, lock broken vehicle, and notify team when no swap is chosen."""

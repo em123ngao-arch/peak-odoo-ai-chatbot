@@ -135,6 +135,8 @@ class TestTripReassignAndEmail(TransactionCase):
         ])
         self.assertEqual(len(open_req), 1)
         self.assertIn("Engine overheat", open_req.description or "")
+        if "employee_id" in open_req._fields:
+            self.assertEqual(open_req.employee_id, self.driver_1)
 
         # Broken vehicle is excluded from future dispatch suggestions.
         future_suggestions = self.Trip.suggest_vehicle_driver({
