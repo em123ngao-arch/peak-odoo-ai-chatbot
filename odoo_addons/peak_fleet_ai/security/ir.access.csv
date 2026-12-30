@@ -16,3 +16,7 @@ access_fleet_trip_suggest_wizard_dispatcher,Trip suggest wizard: Dispatcher full
 access_fleet_trip_suggest_wizard_manager,Trip suggest wizard: Manager full,fleet.trip.suggest.wizard,peak_fleet_ai.group_peak_fleet_manager,crud,
 access_fleet_trip_suggest_line_dispatcher,Trip suggest line: Dispatcher full,fleet.trip.suggest.line,peak_fleet_ai.group_peak_fleet_dispatcher,crud,
 access_fleet_trip_suggest_line_manager,Trip suggest line: Manager full,fleet.trip.suggest.line,peak_fleet_ai.group_peak_fleet_manager,crud,
+access_fleet_trip_reassign_wizard_dispatcher,Trip reassign wizard: Dispatcher full,fleet.trip.reassign.wizard,peak_fleet_ai.group_peak_fleet_dispatcher,crud,
+access_fleet_trip_reassign_wizard_manager,Trip reassign wizard: Manager full,fleet.trip.reassign.wizard,peak_fleet_ai.group_peak_fleet_manager,crud,
+access_fleet_trip_reassign_line_dispatcher,Trip reassign line: Dispatcher full,fleet.trip.reassign.line,peak_fleet_ai.group_peak_fleet_dispatcher,crud,
+access_fleet_trip_reassign_line_manager,Trip reassign line: Manager full,fleet.trip.reassign.line,peak_fleet_ai.group_peak_fleet_manager,crud,

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="0">
+        <record id="mail_template_trip_reassign" model="mail.template">
+            <field name="name">PEAK Trip: Emergency Vehicle Reassignment Notification</field>
+            <field name="model_id" ref="peak_fleet_ai.model_fleet_trip"/>
+            <field name="subject">[PEAK Fleet] Cập nhật xe &amp; tài xế cho chuyến {{ object.name }}</field>
+            <field name="email_from">{{ user.company_id.email_formatted or user.email_formatted or '' }}</field>
+            <field name="partner_to">{{ object.partner_id.id or '' }}</field>
+            <field name="use_default_to" eval="False"/>
+            <field name="auto_delete" eval="False"/>
+            <field name="body_html" type="html">
+<div style="font-family: Arial, sans-serif; font-size: 14px; color: #222; line-height: 1.6;">
+    <p>Kính gửi Quý khách <strong><t t-out="object.partner_id.name or 'Quý khách'"/></strong>,</p>
+    <p>
+        Nhà xe PEAK xin thông báo cập nhật phương tiện và tài xế hỗ trợ cho chuyến đi
+        <strong><t t-out="object.name"/></strong> để đảm bảo hành trình của Quý khách diễn ra đúng kế hoạch:
+    </p>
+    <ul>
+        <li><strong>Mã chuyến:</strong> <t t-out="object.name"/></li>
+        <li><strong>Biển số xe mới:</strong> <t t-out="object.vehicle_id.license_plate or object.vehicle_id.display_name or 'Đang cập nhật'"/></li>
+        <li><strong>Tài xế phụ trách mới:</strong> <t t-out="object.driver_employee_id.name or 'Đang cập nhật'"/></li>
+        <li><strong>Số điện thoại tài xế:</strong> <t t-out="object.driver_employee_id.work_phone or object.driver_employee_id.mobile_phone or 'Liên hệ tổng đài PEAK'"/></li>
+        <li><strong>Thời gian đón dự kiến:</strong> <t t-out="object._get_local_start_display()"/></li>
+        <li><strong>Điểm đón → Điểm trả:</strong> <t t-out="object.pickup_location or '-'"/> → <t t-out="object.dropoff_location or '-'"/></li>
+        <li><strong>Lý do hỗ trợ:</strong> <t t-out="ctx.get('reassignment_reason') or 'Điều chỉnh phương tiện thay thế để đảm bảo an toàn kỹ thuật'"/></li>
+    </ul>
+    <p>
+        <t t-if="ctx.get('old_vehicle_plate')">
+            Phương tiện trước đó (<strong><t t-out="ctx.get('old_vehicle_plate')"/></strong>) đã được chuyển sang kiểm tra bảo dưỡng định kỳ/kỹ thuật.
+        </t>
+        Mọi thắc mắc hoặc yêu cầu hỗ trợ thêm, Quý khách vui lòng phản hồi lại email này hoặc liên hệ tổng đài PEAK.
+    </p>
+    <p>Trân trọng,<br/><strong>Đội ngũ Điều hành PEAK Fleet</strong></p>
+</div>
+            </field>
+        </record>
+    </data>
+</odoo>

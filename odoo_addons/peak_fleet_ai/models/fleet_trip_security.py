@@ -68,6 +68,21 @@ class FleetTripSecurity(models.Model):
             raise AccessError(_("Drivers are not allowed to open dispatch suggestions."))
         return super().action_open_dispatch_suggest()
 
+    def action_open_reassign_wizard(self):
+        if self._is_driver_only():
+            raise AccessError(_("Drivers are not allowed to reassign vehicles."))
+        return super().action_open_reassign_wizard()
+
+    def reassign_trip(self, *args, **kwargs):
+        if self._is_driver_only():
+            raise AccessError(_("Drivers are not allowed to reassign vehicles."))
+        return super().reassign_trip(*args, **kwargs)
+
+    def report_breakdown_only(self, *args, **kwargs):
+        if self._is_driver_only():
+            raise AccessError(_("Drivers are not allowed to report breakdown lock/dispatch changes."))
+        return super().report_breakdown_only(*args, **kwargs)
+
     def action_cancel(self):
         if self._is_driver_only():
             raise AccessError(_("Drivers are not allowed to cancel trips."))

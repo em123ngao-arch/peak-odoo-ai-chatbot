@@ -524,24 +524,27 @@ class FleetTrip(models.Model):
             )
 
     def _find_vehicle_maintenance_issue(self, vehicle):
-        """Return ('locked'|'request'|None, open_request_or_False) for a vehicle."""
+        """Return ('request'|'locked'|None, open_request_or_False) for a vehicle."""
         if not vehicle:
             return "missing", False
+        if "maintenance.request" in self.env:
+            MaintenanceRequest = self.env["maintenance.request"].sudo()
+            if "vehicle_id" in MaintenanceRequest._fields:
+                open_requests = MaintenanceRequest.search([
+                    ("vehicle_id", "=", vehicle.id),
+                ]).filtered(
+                    lambda req: req._is_open_vehicle_lock()
+                    if hasattr(req, "_is_open_vehicle_lock")
+                    else (
+                        not req.close_date
+                        and req.state not in ("done", "cancelled")
+                        and not (req.stage_id and req.stage_id.fold)
+                    )
+                )
+                if open_requests:
+                    return "request", open_requests[0]
         if getattr(vehicle, "peak_maintenance_locked", False):
             return "locked", False
-        if "maintenance.request" not in self.env:
-            return None, False
-        MaintenanceRequest = self.env["maintenance.request"].sudo()
-        if "vehicle_id" not in MaintenanceRequest._fields:
-            return None, False
-        open_requests = MaintenanceRequest.search([
-            ("vehicle_id", "=", vehicle.id),
-        ]).filtered(
-            lambda req: not req.close_date
-            and not (req.stage_id and req.stage_id.fold)
-        )
-        if open_requests:
-            return "request", open_requests[0]
         return None, False
 
     def _check_vehicle_maintenance(self):
@@ -562,21 +565,27 @@ class FleetTrip(models.Model):
                 }
             )
 
-    def _acquire_resource_locks(self):
+    def _acquire_resource_locks(self, extra_vehicles=None, extra_drivers=None):
         """Acquire PostgreSQL row locks in fixed order to avoid deadlocks (POC-04)."""
-        vehicle_ids = sorted({rec.vehicle_id.id for rec in self if rec.vehicle_id})
-        driver_ids = sorted({rec.driver_employee_id.id for rec in self if rec.driver_employee_id})
+        vehicle_ids = {rec.vehicle_id.id for rec in self if rec.vehicle_id}
+        driver_ids = {rec.driver_employee_id.id for rec in self if rec.driver_employee_id}
+        if extra_vehicles:
+            vehicle_ids.update(extra_vehicles.ids)
+        if extra_drivers:
+            driver_ids.update(extra_drivers.ids)
+        sorted_vehicle_ids = sorted(vehicle_ids)
+        sorted_driver_ids = sorted(driver_ids)
         try:
             with self.env.cr.savepoint():
-                if vehicle_ids:
+                if sorted_vehicle_ids:
                     self.env.cr.execute(
                         "SELECT id FROM fleet_vehicle WHERE id IN %s ORDER BY id FOR UPDATE NOWAIT",
-                        (tuple(vehicle_ids),),
+                        (tuple(sorted_vehicle_ids),),
                     )
-                if driver_ids:
+                if sorted_driver_ids:
                     self.env.cr.execute(
                         "SELECT id FROM hr_employee WHERE id IN %s ORDER BY id FOR UPDATE NOWAIT",
-                        (tuple(driver_ids),),
+                        (tuple(sorted_driver_ids),),
                     )
         except Exception as err:
             if isinstance(err, pg_errors.LockNotAvailable) or getattr(err, "pgcode", None) == "55P03":
@@ -911,6 +920,283 @@ class FleetTrip(models.Model):
             "name": _("Suggest Vehicle & Driver — %s") % (self.name,),
             "type": "ir.actions.act_window",
             "res_model": "fleet.trip.suggest.wizard",
+            "res_id": wizard.id,
+            "view_mode": "form",
+            "target": "new",
+        }
+
+    def _get_local_start_display(self):
+        """Return start_datetime formatted in Vietnam time (UTC+7) for emails & logs."""
+        self.ensure_one()
+        if not self.start_datetime:
+            return ""
+        return "%s UTC+7" % (_format_local_dt(self.start_datetime),)
+
+    def _send_reassignment_email(self, reason="", old_vehicle=False):
+        """Send customer reassignment Gmail notification and log result in Chatter (PEAK-54)."""
+        self.ensure_one()
+        if not self.partner_id or not self.partner_id.email:
+            self.message_post(
+                body=_(
+                    "Skipped customer reassignment email: customer has no email address configured."
+                ),
+                subtype_xmlid="mail.mt_note",
+            )
+            return False
+
+        template = self.env.ref(
+            "peak_fleet_ai.mail_template_trip_reassign",
+            raise_if_not_found=False,
+        )
+        if not template:
+            return False
+
+        has_mail_server = bool(
+            self.env["ir.mail_server"].sudo().search([], limit=1)
+        )
+        old_plate = (
+            (old_vehicle.license_plate or old_vehicle.display_name)
+            if old_vehicle
+            else ""
+        )
+        mail_id = template.sudo().with_context(
+            reassignment_reason=reason or _("Vehicle maintenance support"),
+            old_vehicle_plate=old_plate,
+        ).send_mail(
+            self.id,
+            force_send=has_mail_server,
+            raise_exception=False,
+        )
+        self.message_post(
+            body=_(
+                "Customer reassignment email prepared/sent to %(email)s (mail ID %(mail_id)s)."
+            )
+            % {
+                "email": self.partner_id.email,
+                "mail_id": mail_id,
+            },
+            subtype_xmlid="mail.mt_note",
+        )
+        return mail_id
+
+    def reassign_trip(
+        self,
+        new_vehicle,
+        new_driver,
+        reason,
+        new_start_datetime=None,
+        new_end_datetime=None,
+        send_email=True,
+    ):
+        """Atomically reassign a confirmed/in-progress trip and lock the broken vehicle (PEAK-53)."""
+        self.ensure_one()
+        self.check_access("write")
+        if self.state not in ("confirmed", "in_progress"):
+            raise UserError(
+                _("Only confirmed or in-progress trips can be reassigned.")
+            )
+        if self.referral_mode == "outbound_partner":
+            raise UserError(
+                _("Outbound partner trips cannot be reassigned internally.")
+            )
+        if not reason or not str(reason).strip():
+            raise ValidationError(
+                _("Please enter a breakdown or reassignment reason.")
+            )
+
+        new_veh = (
+            self.env["fleet.vehicle"].browse(new_vehicle)
+            if isinstance(new_vehicle, int)
+            else new_vehicle
+        )
+        new_drv = (
+            self.env["hr.employee"].browse(new_driver)
+            if isinstance(new_driver, int)
+            else new_driver
+        )
+        if not new_veh or not new_drv:
+            raise UserError(_("Both replacement vehicle and driver are required."))
+
+        old_veh = self.vehicle_id
+        old_drv = self.driver_employee_id
+        if old_veh and new_veh == old_veh:
+            raise ValidationError(
+                _("Replacement vehicle must differ from the broken vehicle.")
+            )
+
+        self._acquire_resource_locks(extra_vehicles=new_veh, extra_drivers=new_drv)
+
+        maint_req = self._open_breakdown_maintenance_request(old_veh, reason)
+
+        old_start_label = _format_local_dt(self.start_datetime)
+        write_vals = {
+            "vehicle_id": new_veh.id,
+            "driver_employee_id": new_drv.id,
+        }
+        if new_start_datetime and new_end_datetime:
+            write_vals["start_datetime"] = new_start_datetime
+            write_vals["end_datetime"] = new_end_datetime
+        self.write(write_vals)
+
+        new_start_label = _format_local_dt(self.start_datetime)
+        time_note = (
+            _(" | Schedule updated: %(old_t)s -> %(new_t)s UTC+7")
+            % {"old_t": old_start_label, "new_t": new_start_label}
+            if old_start_label != new_start_label
+            else ""
+        )
+        maint_note = (
+            _(" | Opened maintenance: %s") % (maint_req.name,)
+            if maint_req
+            else ""
+        )
+        self.message_post(
+            body=_(
+                "Emergency vehicle reassignment completed.\n"
+                "- Reason: %(reason)s\n"
+                "- Vehicle: %(old_v)s -> %(new_v)s\n"
+                "- Driver: %(old_d)s -> %(new_d)s%(time_note)s%(maint_note)s"
+            )
+            % {
+                "reason": reason,
+                "old_v": old_veh.display_name if old_veh else "N/A",
+                "new_v": new_veh.display_name,
+                "old_d": old_drv.display_name if old_drv else "N/A",
+                "new_d": new_drv.display_name,
+                "time_note": time_note,
+                "maint_note": maint_note,
+            },
+            subtype_xmlid="mail.mt_note",
+        )
+
+        if send_email:
+            self._send_reassignment_email(reason=reason, old_vehicle=old_veh)
+        return maint_req
+
+    def _open_breakdown_maintenance_request(self, vehicle, reason):
+        """Find existing open breakdown ticket for this vehicle+trip or create one."""
+        self.ensure_one()
+        if not vehicle or "maintenance.request" not in self.env:
+            return False
+        MaintReq = self.env["maintenance.request"].sudo()
+        existing = MaintReq.search([
+            ("vehicle_id", "=", vehicle.id),
+            ("peak_trip_id", "=", self.id),
+        ]).filtered(
+            lambda req: req._is_open_vehicle_lock()
+            if hasattr(req, "_is_open_vehicle_lock")
+            else (not req.close_date and req.state not in ("done", "cancelled"))
+        )
+        if existing:
+            req = existing[0]
+            if reason and reason not in (req.description or ""):
+                req.description = ("%s\n%s" % (req.description or "", reason)).strip()
+            return req
+        return MaintReq.create({
+            "name": _("Breakdown: %(veh)s (%(trip)s)") % {
+                "veh": vehicle.display_name,
+                "trip": self.name,
+            },
+            "vehicle_id": vehicle.id,
+            "peak_trip_id": self.id,
+            "maintenance_type": "corrective",
+            "description": reason,
+        })
+
+    def report_breakdown_only(self, reason):
+        """Save breakdown report, lock broken vehicle, and notify team when no swap is chosen."""
+        self.ensure_one()
+        self.check_access("write")
+        if self.state not in ("confirmed", "in_progress"):
+            raise UserError(
+                _("Breakdown report is only available on confirmed or in-progress trips.")
+            )
+        if self.referral_mode == "outbound_partner":
+            raise UserError(
+                _("Outbound partner trips cannot report internal vehicle breakdowns.")
+            )
+        if not reason or not str(reason).strip():
+            raise ValidationError(
+                _("Please enter a breakdown or reassignment reason.")
+            )
+
+        maint_req = self._open_breakdown_maintenance_request(self.vehicle_id, reason)
+        veh_label = self.vehicle_id.display_name if self.vehicle_id else "N/A"
+        maint_note = (
+            _(" | Maintenance opened: %s") % (maint_req.name,)
+            if maint_req
+            else ""
+        )
+        self.message_post(
+            body=_(
+                "Vehicle breakdown reported without immediate replacement.\n"
+                "- Broken vehicle: %(veh)s\n"
+                "- Reason: %(reason)s%(maint_note)s\n"
+                "- Next step: Reassign when a vehicle is free, or switch Source Mode to Outbound Partner."
+            )
+            % {
+                "veh": veh_label,
+                "reason": reason,
+                "maint_note": maint_note,
+            },
+            subtype_xmlid="mail.mt_note",
+        )
+        target_user = (
+            self.sale_order_id.user_id
+            if self.sale_order_id and self.sale_order_id.user_id
+            else self.env.user
+        )
+        self.activity_schedule(
+            "mail.mail_activity_data_todo",
+            user_id=target_user.id,
+            summary=_("Breakdown pending replacement: %s") % (self.name,),
+            note=_(
+                "Vehicle %(veh)s reported broken (%(reason)s). "
+                "Assign a replacement vehicle or contact an Outbound Partner / customer."
+            )
+            % {"veh": veh_label, "reason": reason},
+        )
+        return maint_req
+
+    def action_open_reassign_wizard(self):
+        """Open 1-click emergency breakdown / vehicle reassignment wizard (PEAK-53)."""
+        self.ensure_one()
+        self.check_access("write")
+        if self.state not in ("confirmed", "in_progress"):
+            raise UserError(
+                _("Breakdown reassignment is only available on confirmed or in-progress trips.")
+            )
+        if self.referral_mode == "outbound_partner":
+            raise UserError(
+                _("Outbound partner trips cannot be reassigned internally.")
+            )
+
+        suggestions = self.suggest_vehicle_driver({
+            "start_datetime": self.start_datetime,
+            "end_datetime": self.end_datetime,
+            "seat_capacity": self.seat_capacity_snapshot,
+            "exclude_trip_id": self.id,
+            "exclude_vehicle_ids": [self.vehicle_id.id] if self.vehicle_id else [],
+        })
+        line_vals = [
+            (0, 0, {
+                "vehicle_id": item["vehicle_id"],
+                "driver_employee_id": item["driver_employee_id"],
+                "match_type": item["match_type"],
+                "reason": item["reason"],
+                "suggested_start_datetime": item.get("suggested_start_datetime"),
+                "suggested_end_datetime": item.get("suggested_end_datetime"),
+            })
+            for item in suggestions
+        ]
+        wizard = self.env["fleet.trip.reassign.wizard"].create({
+            "trip_id": self.id,
+            "line_ids": line_vals,
+        })
+        return {
+            "name": _("Breakdown & Vehicle Swap — %s") % (self.name,),
+            "type": "ir.actions.act_window",
+            "res_model": "fleet.trip.reassign.wizard",
             "res_id": wizard.id,
             "view_mode": "form",
             "target": "new",
