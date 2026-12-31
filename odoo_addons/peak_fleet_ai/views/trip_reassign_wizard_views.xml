@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_fleet_trip_reassign_wizard_form" model="ir.ui.view">
+        <field name="name">fleet.trip.reassign.wizard.form</field>
+        <field name="model">fleet.trip.reassign.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Breakdown &amp; Vehicle Swap" dialog_size="xl">
+                <group>
+                    <group>
+                        <field name="trip_id"/>
+                        <field name="broken_vehicle_id"/>
+                        <field name="old_driver_id"/>
+                        <field name="requested_seat_class"/>
+                    </group>
+                    <group>
+                        <field name="start_datetime"/>
+                        <field name="end_datetime"/>
+                        <field name="send_customer_email"/>
+                        <field name="has_suggestions" invisible="1"/>
+                        <field name="has_adjacent" invisible="1"/>
+                    </group>
+                </group>
+                <group string="Enter Breakdown Reason (Required)">
+                    <field name="breakdown_reason" nolabel="1" colspan="2" required="1"
+                           placeholder="Type the reason (e.g. Flat tire, AC malfunction, engine check light) — sent to Maintenance &amp; Customer Email..."/>
+                </group>
+                <div class="alert alert-warning" role="status" invisible="has_suggestions">
+                    No internal replacement vehicle and driver are available for this trip. Enter the breakdown reason and click Save Breakdown to lock the broken vehicle, or click Close and switch Source Mode to Outbound Partner.
+                </div>
+                <div class="alert alert-info" role="status" invisible="not has_adjacent">
+                    Immediate slot is booked for all remaining vehicles. Confirming an option below also updates the trip schedule to New Start / New End.
+                </div>
+                <field name="line_ids" nolabel="1" invisible="not has_suggestions">
+                    <list create="0" delete="0" editable="bottom">
+                        <field name="vehicle_id"/>
+                        <field name="seat_class"/>
+                        <field name="driver_employee_id"/>
+                        <field name="driver_license_class" optional="hide"/>
+                        <field name="match_type" widget="badge"
+                               decoration-success="match_type == 'exact'"
+                               decoration-warning="match_type == 'upgrade_seat'"
+                               decoration-info="match_type == 'adjacent_time'"/>
+                        <field name="suggested_start_datetime" column_invisible="not parent.has_adjacent"/>
+                        <field name="suggested_end_datetime" column_invisible="not parent.has_adjacent"/>
+                        <field name="reason" widget="text"/>
+                        <button name="action_confirm_reassign" string="Reassign" type="object"
+                                class="btn-primary"/>
+                    </list>
+                </field>
+                <footer>
+                    <button name="action_save_breakdown" string="Save Breakdown" type="object"
+                            class="btn-primary"/>
+                    <button string="Close" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+</odoo>

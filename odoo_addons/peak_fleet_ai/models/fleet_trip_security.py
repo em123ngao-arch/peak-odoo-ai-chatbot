@@ -63,10 +63,39 @@ class FleetTripSecurity(models.Model):
             raise AccessError(_("Drivers are not allowed to close or settle trips."))
         return super().action_done()
 
+    def _require_dispatch_or_manager(self, message):
+        if self.env.su:
+            return
+        user = self.env.user
+        if not (
+            user.has_group("peak_fleet_ai.group_peak_fleet_dispatcher")
+            or user.has_group("peak_fleet_ai.group_peak_fleet_manager")
+        ):
+            raise AccessError(message)
+
     def action_open_dispatch_suggest(self):
-        if self._is_driver_only():
-            raise AccessError(_("Drivers are not allowed to open dispatch suggestions."))
+        self._require_dispatch_or_manager(
+            _("Only Dispatchers or Managers can open dispatch suggestions.")
+        )
         return super().action_open_dispatch_suggest()
+
+    def action_open_reassign_wizard(self):
+        self._require_dispatch_or_manager(
+            _("Only Dispatchers or Managers can reassign vehicles.")
+        )
+        return super().action_open_reassign_wizard()
+
+    def reassign_trip(self, *args, **kwargs):
+        self._require_dispatch_or_manager(
+            _("Only Dispatchers or Managers can reassign vehicles.")
+        )
+        return super().reassign_trip(*args, **kwargs)
+
+    def report_breakdown_only(self, *args, **kwargs):
+        self._require_dispatch_or_manager(
+            _("Only Dispatchers or Managers can report breakdown locks.")
+        )
+        return super().report_breakdown_only(*args, **kwargs)
 
     def action_cancel(self):
         if self._is_driver_only():

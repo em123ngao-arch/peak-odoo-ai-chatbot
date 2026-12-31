@@ -6,7 +6,7 @@
         <field name="arch" type="xml">
             <xpath expr="//sheet/notebook" position="inside">
                 <page string="PEAK Operations" name="peak_operations">
-                    <group><field name="peak_seat_class"/><field name="peak_fuel_l_per_100km"/><field name="peak_maintenance_interval_km"/></group>
+                    <group><field name="peak_seat_class"/><field name="peak_fuel_l_per_100km"/><field name="peak_maintenance_interval_km"/><field name="peak_maintenance_locked"/></group>
                 </page>
             </xpath>
         </field>

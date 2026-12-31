@@ -752,12 +752,20 @@ class SaleOrderPeakExt(models.Model):
         if "maintenance.request" in env:
             Maint = env["maintenance.request"].sudo()
             if "vehicle_id" in Maint._fields:
-                open_reqs = Maint.search([
-                    ("vehicle_id", "in", all_class.ids),
-                    ("close_date", "=", False),
-                ]).filtered(lambda req: not (req.stage_id and req.stage_id.fold))
-                if open_reqs:
-                    locked_ids.update(open_reqs.mapped("vehicle_id").ids)
+                if hasattr(Maint, "_get_open_locked_vehicle_ids"):
+                    locked_ids.update(Maint._get_open_locked_vehicle_ids(all_class.ids))
+                else:
+                    open_reqs = Maint.search([
+                        ("vehicle_id", "in", all_class.ids),
+                        ("close_date", "=", False),
+                        ("state", "not in", ("done", "cancelled")),
+                    ]).filtered(
+                        lambda req: req._is_open_vehicle_lock()
+                        if hasattr(req, "_is_open_vehicle_lock")
+                        else not (req.stage_id and req.stage_id.fold)
+                    )
+                    if open_reqs:
+                        locked_ids.update(open_reqs.mapped("vehicle_id").ids)
 
         avail_ids = set(all_class.ids) - locked_ids
         return avail_ids, locked_ids
