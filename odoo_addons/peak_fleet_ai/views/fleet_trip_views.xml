@@ -82,6 +82,10 @@
                             class="btn-primary" invisible="state not in ('draft', 'waiting_dispatch')"/>
                     <button name="action_start" string="Start Trip" type="object"
                             class="btn-primary" invisible="state != 'confirmed'"/>
+                    <button name="action_open_reassign_wizard" string="Report Breakdown / Reassign" type="object"
+                            class="btn-warning"
+                            invisible="state not in ('confirmed', 'in_progress') or referral_mode == 'outbound_partner'"
+                            groups="peak_fleet_ai.group_peak_fleet_dispatcher,peak_fleet_ai.group_peak_fleet_manager"/>
                     <button name="action_done" string="Mark Done" type="object"
                             invisible="state != 'in_progress'"/>
                     <button name="action_cancel" string="Cancel" type="object"

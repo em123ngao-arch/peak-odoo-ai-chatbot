@@ -16,6 +16,13 @@ access_fleet_trip_suggest_wizard_dispatcher,Trip suggest wizard: Dispatcher full
 access_fleet_trip_suggest_wizard_manager,Trip suggest wizard: Manager full,fleet.trip.suggest.wizard,peak_fleet_ai.group_peak_fleet_manager,crud,
 access_fleet_trip_suggest_line_dispatcher,Trip suggest line: Dispatcher full,fleet.trip.suggest.line,peak_fleet_ai.group_peak_fleet_dispatcher,crud,
 access_fleet_trip_suggest_line_manager,Trip suggest line: Manager full,fleet.trip.suggest.line,peak_fleet_ai.group_peak_fleet_manager,crud,
+access_fleet_trip_reassign_wizard_dispatcher,Trip reassign wizard: Dispatcher full,fleet.trip.reassign.wizard,peak_fleet_ai.group_peak_fleet_dispatcher,crud,
+access_fleet_trip_reassign_wizard_manager,Trip reassign wizard: Manager full,fleet.trip.reassign.wizard,peak_fleet_ai.group_peak_fleet_manager,crud,
+access_fleet_trip_reassign_line_dispatcher,Trip reassign line: Dispatcher full,fleet.trip.reassign.line,peak_fleet_ai.group_peak_fleet_dispatcher,crud,
+access_fleet_trip_reassign_line_manager,Trip reassign line: Manager full,fleet.trip.reassign.line,peak_fleet_ai.group_peak_fleet_manager,crud,
+access_maintenance_request_sales,Maintenance Request: Sales read,maintenance.request,peak_fleet_ai.group_peak_fleet_sales,r,
+access_maintenance_request_dispatcher,Maintenance Request: Dispatcher create read update,maintenance.request,peak_fleet_ai.group_peak_fleet_dispatcher,cru,
+access_maintenance_request_manager,Maintenance Request: Manager full,maintenance.request,peak_fleet_ai.group_peak_fleet_manager,crud,
 access_fleet_ai_session_driver,AI Session: Driver own driver sessions,fleet.ai.session,peak_fleet_ai.group_peak_fleet_driver,cru,"[('user_id', '=', user.id), ('channel', '=', 'driver')]"
 access_fleet_ai_session_sales,AI Session: Sales customer sessions,fleet.ai.session,peak_fleet_ai.group_peak_fleet_sales,cru,"[('channel', '=', 'customer')]"
 access_fleet_ai_session_dispatcher,AI Session: Dispatcher all sessions,fleet.ai.session,peak_fleet_ai.group_peak_fleet_dispatcher,cru,
