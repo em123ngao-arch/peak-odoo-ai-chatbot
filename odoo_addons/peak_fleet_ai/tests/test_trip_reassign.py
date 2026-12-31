@@ -26,13 +26,26 @@ class TestTripReassignAndEmail(TransactionCase):
         ]).write({"active": False})
 
         cls.group_driver = cls.env.ref("peak_fleet_ai.group_peak_fleet_driver")
+        cls.group_sales = cls.env.ref("peak_fleet_ai.group_peak_fleet_sales")
         cls.group_dispatcher = cls.env.ref("peak_fleet_ai.group_peak_fleet_dispatcher")
+        cls.group_manager = cls.env.ref("peak_fleet_ai.group_peak_fleet_manager")
         Users = cls.env["res.users"].with_context(no_reset_password=True)
         cls.user_dispatcher = Users.create({
             "name": "Reassign Dispatcher",
             "login": "peak_reassign_dispatcher",
             "email": "dispatch.peak@example.com",
             "group_ids": [(6, 0, [cls.group_dispatcher.id])],
+        })
+        cls.user_manager = Users.create({
+            "name": "Reassign Manager",
+            "login": "peak_reassign_manager",
+            "email": "manager.peak@example.com",
+            "group_ids": [(6, 0, [cls.group_manager.id])],
+        })
+        cls.user_sales = Users.create({
+            "name": "Reassign Sales User",
+            "login": "peak_reassign_sales",
+            "group_ids": [(6, 0, [cls.group_sales.id])],
         })
         cls.user_driver = Users.create({
             "name": "Reassign Driver User",
@@ -93,7 +106,6 @@ class TestTripReassignAndEmail(TransactionCase):
             cls.repaired_stage = cls.env["maintenance.stage"].create({
                 "name": "Reassign Repaired",
                 "fold": True,
-                "done": True,
             })
 
     def test_01_wizard_reassign_locks_broken_vehicle_and_logs_chatter(self):
@@ -325,3 +337,79 @@ class TestTripReassignAndEmail(TransactionCase):
             ]),
             1,
         )
+
+    def test_05_sales_rbac_and_dispatcher_manager_maintenance_visibility_unlock(self):
+        """Sales is blocked from dispatch/reassign RPCs; Dispatcher & Manager can read/close maintenance and sync Quota/AI."""
+        from ..services.ai_tools_booking import check_vehicle_availability
+
+        trip = self.Trip.with_user(self.user_dispatcher).create({
+            "partner_id": self.partner.id,
+            "vehicle_id": self.veh_7a.id,
+            "driver_employee_id": self.driver_1.id,
+            "start_datetime": "2027-02-22 01:00:00",
+            "end_datetime": "2027-02-22 05:00:00",
+            "seat_capacity_snapshot": "7",
+        })
+        trip.action_confirm()
+
+        # Sales has write ACL on fleet.trip, so server-side RBAC must still reject all dispatch/breakdown RPCs
+        trip_as_sales = trip.with_user(self.user_sales)
+        with self.assertRaises(AccessError):
+            trip_as_sales.action_open_dispatch_suggest()
+        with self.assertRaises(AccessError):
+            trip_as_sales.action_open_reassign_wizard()
+        with self.assertRaises(AccessError):
+            trip_as_sales.reassign_trip(self.veh_7b.id, self.driver_2.id, "Sales blocked")
+        with self.assertRaises(AccessError):
+            trip_as_sales.report_breakdown_only("Sales blocked save")
+
+        # Dispatcher creates breakdown request -> owns it & can read/cancel without sudo()
+        req = trip.with_user(self.user_dispatcher).report_breakdown_only(
+            "Dispatcher visibility check"
+        )
+        self.assertTrue(req)
+        self.assertEqual(req.owner_user_id, self.user_dispatcher)
+
+        disp_reqs = self.MaintReq.with_user(self.user_dispatcher).search([("id", "=", req.id)])
+        self.assertEqual(len(disp_reqs), 1)
+        mgr_reqs = self.MaintReq.with_user(self.user_manager).search([("id", "=", req.id)])
+        self.assertEqual(len(mgr_reqs), 1)
+
+        # While open, Quota (sale_crm_ext) and AI (ai_tools_booking) both see veh_7a locked
+        avail_ids, _locked_ids = self.env["sale.order"]._get_available_vehicle_ids(self.env, "7")
+        self.assertNotIn(self.veh_7a.id, avail_ids)
+        ai_res = check_vehicle_availability(
+            self.env(user=self.user_dispatcher),
+            seat_type="7",
+            start_dt="2027-02-23 08:00:00",
+            end_dt="2027-02-23 12:00:00",
+        )
+        self.assertEqual(ai_res["maintenance_locked_count"], 1)
+        self.assertEqual(ai_res["available_count"], 1)  # only veh_7b
+
+        # Dispatcher cancels the maintenance request (state='cancelled', no close_date/fold)
+        if hasattr(disp_reqs, "cancel_equipment_request"):
+            disp_reqs.cancel_equipment_request()
+        else:
+            disp_reqs.write({"state": "cancelled"})
+
+        # Both Quota and AI tools immediately recognize veh_7a is unlocked again
+        self.assertFalse(self.veh_7a.peak_maintenance_locked)
+        avail_ids_after, _locked_after = self.env["sale.order"]._get_available_vehicle_ids(self.env, "7")
+        self.assertIn(self.veh_7a.id, avail_ids_after)
+        ai_res_after = check_vehicle_availability(
+            self.env(user=self.user_dispatcher),
+            seat_type="7",
+            start_dt="2027-02-23 08:00:00",
+            end_dt="2027-02-23 12:00:00",
+        )
+        self.assertEqual(ai_res_after["maintenance_locked_count"], 0)
+        self.assertEqual(ai_res_after["available_count"], 2)
+
+        # Manager can also close a request created by Dispatcher
+        req2 = trip.with_user(self.user_dispatcher).report_breakdown_only("Manager close check")
+        self.MaintReq.with_user(self.user_manager).browse(req2.id).write({
+            "stage_id": self.repaired_stage.id,
+            "close_date": date(2027, 2, 22),
+        })
+        self.assertFalse(self.veh_7a.peak_maintenance_locked)

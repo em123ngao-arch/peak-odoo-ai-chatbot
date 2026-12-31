@@ -310,13 +310,19 @@ def _get_maintenance_blocked_vehicle_ids(env, vehicles):
     if "maintenance.request" in env:
         Maintenance = env["maintenance.request"].sudo()
         if "vehicle_id" in Maintenance._fields:
-            open_reqs = Maintenance.search([
-                ("vehicle_id", "in", vehicles.ids),
-            ]).filtered(
-                lambda req: not req.close_date
-                and not (req.stage_id and req.stage_id.fold)
-            )
-            blocked.update(open_reqs.mapped("vehicle_id").ids)
+            if hasattr(Maintenance, "_get_open_locked_vehicle_ids"):
+                blocked.update(Maintenance._get_open_locked_vehicle_ids(vehicles.ids))
+            else:
+                open_reqs = Maintenance.search([
+                    ("vehicle_id", "in", vehicles.ids),
+                    ("close_date", "=", False),
+                    ("state", "not in", ("done", "cancelled")),
+                ]).filtered(
+                    lambda req: req._is_open_vehicle_lock()
+                    if hasattr(req, "_is_open_vehicle_lock")
+                    else not (req.stage_id and req.stage_id.fold)
+                )
+                blocked.update(open_reqs.mapped("vehicle_id").ids)
     return blocked
 
 

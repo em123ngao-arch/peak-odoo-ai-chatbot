@@ -38,6 +38,32 @@ class MaintenanceRequest(models.Model):
             and not (self.stage_id and self.stage_id.fold)
         )
 
+    @api.depends("employee_id", "vehicle_id")
+    def _compute_owner(self):
+        if hasattr(super(), "_compute_owner"):
+            super()._compute_owner()
+        for req in self:
+            if req.vehicle_id and not req.equipment_id and not req.owner_user_id:
+                req.owner_user_id = (
+                    req.create_uid.id
+                    or req.employee_id.user_id.id
+                    or self.env.user.id
+                )
+
+    @api.model
+    def _get_open_locked_vehicle_ids(self, vehicle_ids):
+        """Return IDs of vehicles with at least one open maintenance lock."""
+        if not vehicle_ids or "vehicle_id" not in self._fields:
+            return set()
+        open_reqs = self.sudo().search([
+            ("vehicle_id", "in", list(vehicle_ids)),
+            ("close_date", "=", False),
+            ("state", "not in", ("done", "cancelled")),
+        ])
+        return {
+            req.vehicle_id.id for req in open_reqs if req._is_open_vehicle_lock()
+        }
+
     @api.depends("vehicle_id", "close_date", "state", "stage_id", "stage_id.fold")
     def _compute_is_vehicle_locked(self):
         for req in self:
@@ -81,13 +107,8 @@ class FleetVehicle(models.Model):
             for vehicle in self:
                 vehicle.peak_maintenance_locked = False
             return
-        open_reqs = self.env["maintenance.request"].sudo().search([
-            ("vehicle_id", "in", self.ids),
-            ("close_date", "=", False),
-            ("state", "not in", ("done", "cancelled")),
-        ])
-        locked_vehicle_ids = {
-            req.vehicle_id.id for req in open_reqs if req._is_open_vehicle_lock()
-        }
+        locked_vehicle_ids = self.env["maintenance.request"]._get_open_locked_vehicle_ids(
+            self.ids
+        )
         for vehicle in self:
             vehicle.peak_maintenance_locked = vehicle.id in locked_vehicle_ids

@@ -35,7 +35,6 @@ class TestMaintenanceLock(TransactionCase):
             cls.repaired_stage = cls.env["maintenance.stage"].create({
                 "name": "Test Repaired",
                 "fold": True,
-                "done": True,
             })
 
     def test_01_open_vehicle_maintenance_locks_dispatch_and_suggest(self):

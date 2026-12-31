@@ -25,7 +25,7 @@
                            placeholder="Type the reason (e.g. Flat tire, AC malfunction, engine check light) — sent to Maintenance &amp; Customer Email..."/>
                 </group>
                 <div class="alert alert-warning" role="status" invisible="has_suggestions">
-                    No internal replacement vehicle and driver are available for this trip. Close this dialog and switch Source Mode to Outbound Partner.
+                    No internal replacement vehicle and driver are available for this trip. Enter the breakdown reason and click Save Breakdown to lock the broken vehicle, or click Close and switch Source Mode to Outbound Partner.
                 </div>
                 <div class="alert alert-info" role="status" invisible="not has_adjacent">
                     Immediate slot is booked for all remaining vehicles. Confirming an option below also updates the trip schedule to New Start / New End.

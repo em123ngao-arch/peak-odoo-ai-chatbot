@@ -1170,7 +1170,14 @@ class FleetTrip(models.Model):
         }
         if self.driver_employee_id and "employee_id" in MaintReq._fields:
             create_vals["employee_id"] = self.driver_employee_id.id
-        return MaintReq.create(create_vals)
+        if "owner_user_id" in MaintReq._fields:
+            create_vals["owner_user_id"] = self.env.user.id
+        req = MaintReq.create(create_vals)
+        if "owner_user_id" in MaintReq._fields and req.owner_user_id != self.env.user:
+            req.owner_user_id = self.env.user.id
+        if self.env.user.partner_id:
+            req.message_subscribe(partner_ids=[self.env.user.partner_id.id])
+        return req
 
     def report_breakdown_only(self, reason):
         """Save breakdown report, lock broken vehicle, and notify team when no swap is chosen."""
