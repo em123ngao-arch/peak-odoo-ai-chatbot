@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import base64
+from datetime import datetime
 import json
 import logging
 
@@ -102,6 +103,145 @@ def _normalize_history_entry(item):
         return None
     gemini_role = "model" if role in ("model", "assistant", "staff") else "user"
     return {"role": gemini_role, "parts": [{"text": text}]}
+
+
+def _has_function_call(entry):
+    if not isinstance(entry, dict) or entry.get("role") != "model":
+        return False
+    return any(
+        isinstance(p, dict) and "functionCall" in p
+        for p in (entry.get("parts") or [])
+    )
+
+
+def _has_function_response(entry):
+    if not isinstance(entry, dict) or entry.get("role") != "user":
+        return False
+    return any(
+        isinstance(p, dict) and "functionResponse" in p
+        for p in (entry.get("parts") or [])
+    )
+
+
+def _sanitize_gemini_contents(contents):
+    """Ensure Gemini REST `contents` strictly obeys turn-order & tool-pair invariants.
+
+    Prevents HTTP 400 on long sessions (>20 messages sliced mid-tool-call) or after
+    failed/resumed turns:
+    - Drops orphan leading functionResponse / model turns so contents starts with user.
+    - Drops orphan functionCall / functionResponse turns and incomplete tool pairs not
+      followed by a model turn.
+    - Merges consecutive plain same-role turns (e.g. retried user turns after fallback).
+    """
+    valid = []
+    for entry in contents or []:
+        if not isinstance(entry, dict):
+            continue
+        role = entry.get("role")
+        parts = entry.get("parts")
+        if role not in ("user", "model") or not isinstance(parts, list) or not parts:
+            continue
+        valid.append({"role": role, "parts": list(parts)})
+
+    # Pass 1: Keep only well-formed (model functionCall -> user functionResponse) pairs.
+    paired = []
+    idx = 0
+    while idx < len(valid):
+        curr = valid[idx]
+        if _has_function_call(curr):
+            if idx + 1 < len(valid) and _has_function_response(valid[idx + 1]):
+                paired.append(curr)
+                paired.append(valid[idx + 1])
+                idx += 2
+                continue
+            text_only = [
+                p for p in curr["parts"]
+                if isinstance(p, dict) and "functionCall" not in p
+            ]
+            if text_only:
+                paired.append({"role": "model", "parts": text_only})
+            idx += 1
+            continue
+        if _has_function_response(curr):
+            # Orphan functionResponse without preceding functionCall (e.g. sliced at limit=20)
+            idx += 1
+            continue
+        paired.append(curr)
+        idx += 1
+
+    # Pass 2: Drop incomplete tool pairs that were interrupted before a model reply
+    # (e.g. round 2 failed with HTTP 503 and user retried after resuming bot).
+    changed = True
+    while changed:
+        changed = False
+        cleaned = []
+        idx = 0
+        while idx < len(paired):
+            if (
+                _has_function_call(paired[idx])
+                and idx + 1 < len(paired)
+                and _has_function_response(paired[idx + 1])
+            ):
+                has_following_model = (
+                    idx + 2 < len(paired) and paired[idx + 2].get("role") == "model"
+                )
+                if not has_following_model:
+                    changed = True
+                    idx += 2
+                    continue
+                cleaned.append(paired[idx])
+                cleaned.append(paired[idx + 1])
+                idx += 2
+                continue
+            cleaned.append(paired[idx])
+            idx += 1
+        paired = cleaned
+
+    # Pass 3: Contents must start with a plain user turn (not model or functionResponse).
+    while paired and (
+        paired[0]["role"] != "user" or _has_function_response(paired[0])
+    ):
+        paired.pop(0)
+
+    # Pass 4: Merge consecutive plain same-role turns without touching tool turns.
+    merged = []
+    for entry in paired:
+        if (
+            merged
+            and merged[-1]["role"] == entry["role"]
+            and not _has_function_call(merged[-1])
+            and not _has_function_response(merged[-1])
+            and not _has_function_call(entry)
+            and not _has_function_response(entry)
+        ):
+            merged[-1] = {
+                "role": entry["role"],
+                "parts": list(merged[-1]["parts"]) + list(entry["parts"]),
+            }
+        else:
+            merged.append(entry)
+    return merged
+
+
+def _build_system_instruction(base_instruction):
+    """Append current Vietnam date/time context so Gemini never invents past years."""
+    now_vn = datetime.now(ai_tools_booking._get_zoneinfo())
+    weekday_vi = (
+        "Thứ Hai",
+        "Thứ Ba",
+        "Thứ Tư",
+        "Thứ Năm",
+        "Thứ Sáu",
+        "Thứ Bảy",
+        "Chủ Nhật",
+    )[now_vn.weekday()]
+    date_ctx = (
+        f"\nTHỜI GIAN HIỆN TẠI (Giờ Việt Nam UTC+7): "
+        f"{weekday_vi}, ngày {now_vn.strftime('%d/%m/%Y %H:%M')} (năm {now_vn.year}). "
+        "Khi khách chưa cung cấp ngày giờ đi/về cụ thể, PHẢI hỏi lại khách; "
+        "KHÔNG tự bịa ngày quá khứ để gọi check_vehicle_availability."
+    )
+    return (base_instruction or BOOKING_SYSTEM_INSTRUCTION) + date_ctx
 
 
 def _build_initial_contents(session=None, history=None, limit=DEFAULT_HISTORY_LIMIT):
@@ -347,7 +487,12 @@ def handle_user_message(
         }
 
     contents = _build_initial_contents(session=session, history=history)
-    if append_user_message or not contents or contents[-1].get("role") != "user":
+    if (
+        append_user_message
+        or not contents
+        or contents[-1].get("role") != "user"
+        or _has_function_response(contents[-1])
+    ):
         user_parts = []
         if cleaned_text:
             user_parts.append({"text": cleaned_text})
@@ -377,6 +522,11 @@ def handle_user_message(
                 }
             )
 
+    contents = _sanitize_gemini_contents(contents)
+    if not contents:
+        fallback_parts = [{"text": cleaned_text or "[Image attached]"}]
+        contents = [{"role": "user", "parts": fallback_parts}]
+
     new_messages = []
     if append_user_message:
         new_messages.append(
@@ -398,7 +548,9 @@ def handle_user_message(
     tools_payload = (
         ai_tools_booking.get_booking_tools_payload() if tools_enabled else None
     )
-    active_instruction = system_instruction or BOOKING_SYSTEM_INSTRUCTION
+    active_instruction = _build_system_instruction(
+        system_instruction or BOOKING_SYSTEM_INSTRUCTION
+    )
 
     for _round in range(max(1, int(max_rounds))):
         try:

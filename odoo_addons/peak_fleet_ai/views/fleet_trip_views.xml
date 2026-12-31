@@ -175,7 +175,7 @@
                 <field name="driver_employee_id"/>
                 <field name="route_code_snapshot" string="Route Code"/>
                 <filter name="upcoming" string="Upcoming" domain="[('start_datetime', '&gt;=', context_today())]"/>
-                <filter name="active" string="Active Trips" domain="[('state', 'in', ['confirmed', 'in_progress'])]"/>
+                <filter name="active" string="Active Trips" domain="[('state', 'in', ['waiting_dispatch', 'confirmed', 'in_progress'])]"/>
                 <filter name="cancelled" string="Cancelled" domain="[('state', '=', 'cancelled')]"/>
                 <group>
                     <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
@@ -270,5 +270,5 @@
 
     <menuitem id="menu_peak_fleet_trips" name="Trips" parent="menu_peak_fleet_root"
               action="action_fleet_trip" sequence="10"
-              groups="peak_fleet_ai.group_peak_fleet_sales,peak_fleet_ai.group_peak_fleet_dispatcher,peak_fleet_ai.group_peak_fleet_manager"/>
+              groups="peak_fleet_ai.group_peak_fleet_driver,peak_fleet_ai.group_peak_fleet_sales,peak_fleet_ai.group_peak_fleet_dispatcher,peak_fleet_ai.group_peak_fleet_manager"/>
 </odoo>
