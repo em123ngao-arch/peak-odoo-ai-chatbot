@@ -334,6 +334,38 @@ class TestGeminiClientMock(BaseTestCase):
             if old_model is not None:
                 os.environ["AI_MODEL"] = old_model
 
+    @patch("time.sleep", return_value=None)
+    @patch("requests.post")
+    def test_10_http_503_retries_and_recovers(self, mock_post, _mock_sleep):
+        resp_503 = MagicMock()
+        resp_503.status_code = 503
+        resp_200 = MagicMock()
+        resp_200.status_code = 200
+        resp_200.json.return_value = {
+            "candidates": [
+                {"content": {"parts": [{"text": "Recovered after transient 503."}]}}
+            ]
+        }
+        mock_post.side_effect = [resp_503, resp_503, resp_200]
+
+        res = gemini_client.generate_chat_with_tools(
+            contents=[{"role": "user", "parts": [{"text": "hi"}]}]
+        )
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["text"], "Recovered after transient 503.")
+        self.assertEqual(mock_post.call_count, 3)
+
+        # Exhausting all 503 retries falls back cleanly with HTTP_503
+        mock_post.reset_mock()
+        mock_post.side_effect = [resp_503, resp_503, resp_503]
+        res_fail = gemini_client.generate_chat_with_tools(
+            contents=[{"role": "user", "parts": [{"text": "hi"}]}]
+        )
+        self.assertFalse(res_fail["ok"])
+        self.assertTrue(res_fail["fallback"])
+        self.assertEqual(res_fail["error_code"], "HTTP_503")
+        self.assertEqual(mock_post.call_count, 3)
+
 
 if __name__ == "__main__":
     unittest.main()

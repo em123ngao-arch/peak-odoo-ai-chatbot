@@ -1084,3 +1084,72 @@ class TestAIOrchestratorMock(TransactionCase):
         self.assertEqual([c["role"] for c in contents], ["user", "model", "user", "model"])
         self.assertEqual(contents[1]["parts"][0]["thoughtSignature"], "sig_peak15_16_e2e")
         self.assertEqual(contents[2]["parts"][0]["functionResponse"]["id"], "call_e2e_1")
+
+    @patch("odoo.addons.peak_fleet_ai.services.gemini_client.generate_chat_with_tools")
+    def test_17_sanitize_long_history_orphan_function_response_and_date_context(self, mock_gen):
+        """Long sessions sliced mid-tool-pair or with retried user turns never send invalid contents."""
+        captured = {}
+
+        def fake_gen(contents, tools=None, system_instruction=None, env=None):
+            captured["contents"] = list(contents)
+            captured["system_instruction"] = system_instruction
+            return {
+                "ok": True,
+                "fallback": False,
+                "text": "Dạ anh/chị dự kiến khởi hành ngày giờ nào ạ?",
+                "function_calls": [],
+                "model_parts": [{"text": "Dạ anh/chị dự kiến khởi hành ngày giờ nào ạ?"}],
+            }
+
+        mock_gen.side_effect = fake_gen
+
+        broken_history = [
+            # Orphan leading functionResponse (sliced off its preceding functionCall at limit=20)
+            {
+                "role": "user",
+                "parts": [{"functionResponse": {"name": "escalate_to_human", "response": {"ok": True}}}],
+            },
+            # Leading model turn after orphan is dropped
+            {"role": "model", "parts": [{"text": "Em đã chuyển nhân viên hỗ trợ."}]},
+            # Valid user -> tool pair -> model reply
+            {"role": "user", "parts": [{"text": "Thuê xe 7 chỗ đi Vũng Tàu"}]},
+            {
+                "role": "model",
+                "parts": [
+                    {
+                        "functionCall": {"name": "get_route_price", "args": {"route_code": "HCM-VUNGTAU", "seat_type": "7"}},
+                        "thoughtSignature": "sig_valid_keep",
+                    }
+                ],
+            },
+            {
+                "role": "user",
+                "parts": [{"functionResponse": {"name": "get_route_price", "response": {"ok": True}}}],
+            },
+            {"role": "model", "parts": [{"text": "Giá gói 2.200.000 VNĐ."}]},
+            # Aborted tool pair (e.g. round 2 failed with 503) followed by retried user turns
+            {"role": "user", "parts": [{"text": "Đi 3 ngày 2 đêm được không?"}]},
+            {
+                "role": "model",
+                "parts": [{"functionCall": {"name": "get_route_price", "args": {"route_code": "HCM-VUNGTAU", "seat_type": "7"}}}],
+            },
+            {
+                "role": "user",
+                "parts": [{"functionResponse": {"name": "get_route_price", "response": {"ok": True}}}],
+            },
+        ]
+
+        res = ai_orchestrator.handle_user_message(
+            self.env,
+            user_text="Mình hỏi lại: đi 3 ngày 2 đêm tính sao?",
+            history=broken_history,
+        )
+        self.assertTrue(res["ok"])
+        sent = captured["contents"]
+        # Must start with a plain user turn, preserve valid pair, drop aborted pair, merge consecutive user turns
+        self.assertEqual([c["role"] for c in sent], ["user", "model", "user", "model", "user"])
+        self.assertIn("text", sent[0]["parts"][0])
+        self.assertNotIn("functionResponse", sent[0]["parts"][0])
+        self.assertEqual(sent[1]["parts"][0]["thoughtSignature"], "sig_valid_keep")
+        self.assertEqual(len(sent[-1]["parts"]), 2)
+        self.assertIn("THỜI GIAN HIỆN TẠI", captured["system_instruction"])

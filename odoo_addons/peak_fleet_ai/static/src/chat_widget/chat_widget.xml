@@ -127,7 +127,7 @@
 
                     <div class="peak_chat_messages">
                         <t t-foreach="this.state.messages" t-as="msg" t-key="msg.id">
-                            <div t-if="msg.sender_role !== 'tool'" t-attf-class="peak_msg_row peak_role_{{ msg.sender_role }}">
+                            <div t-if="msg.sender_role !== 'tool' and (msg.body or msg.attachment_url or msg.error_code)" t-attf-class="peak_msg_row peak_role_{{ msg.sender_role }}">
                                 <div class="peak_msg_bubble">
                                     <div class="peak_msg_author" t-out="msg.author_name"/>
                                     <div class="peak_msg_body" t-if="msg.body" t-out="msg.body"/>

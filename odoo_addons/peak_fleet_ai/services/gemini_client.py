@@ -63,8 +63,8 @@ def _is_invalid_api_key_400(resp):
     return "api key not valid" in msg or "api_key_invalid" in msg
 
 
-def _post_generate_content(payload, env=None, max_retries=1):
-    """Send a generateContent request with timeout, retry on 429/ConnectionError, and safe fallback."""
+def _post_generate_content(payload, env=None, max_retries=1, max_503_retries=2):
+    """Send a generateContent request with timeout, retry on 429/503/ConnectionError, and safe fallback."""
     model, api_key = _resolve_config(env=env)
     if not api_key:
         return {
@@ -81,7 +81,10 @@ def _post_generate_content(payload, env=None, max_retries=1):
     }
 
     last_error = None
-    for attempt in range(max_retries + 1):
+    retries_other = 0
+    retries_503 = 0
+    max_attempts = max(0, int(max_retries)) + max(0, int(max_503_retries)) + 1
+    for _attempt in range(max_attempts):
         started = time.monotonic()
         try:
             resp = requests.post(
@@ -123,10 +126,36 @@ def _post_generate_content(payload, env=None, max_retries=1):
                     "status_code": 429,
                     "latency_ms": latency_ms,
                 }
-                if attempt < max_retries:
-                    time.sleep(1.5 * (attempt + 1))
+                if retries_other < max_retries:
+                    retries_other += 1
+                    time.sleep(1.5 * retries_other)
                     continue
                 _logger.warning("Gemini rate limit (429) for model=%s", model)
+                return last_error
+
+            if resp.status_code == 503:
+                last_error = {
+                    "ok": False,
+                    "fallback": True,
+                    "error_code": "HTTP_503",
+                    "status_code": 503,
+                    "latency_ms": latency_ms,
+                }
+                if retries_503 < max_503_retries:
+                    retries_503 += 1
+                    _logger.info(
+                        "Gemini HTTP 503 transient overload for model=%s (retry %s/%s)",
+                        model,
+                        retries_503,
+                        max_503_retries,
+                    )
+                    time.sleep(1.5 * retries_503)
+                    continue
+                _logger.warning(
+                    "Gemini HTTP 503 for model=%s after %s retries",
+                    model,
+                    retries_503,
+                )
                 return last_error
 
             _logger.warning(
@@ -153,7 +182,8 @@ def _post_generate_content(payload, env=None, max_retries=1):
                 "fallback": True,
                 "error_code": "NETWORK_ERROR",
             }
-            if attempt < max_retries:
+            if retries_other < max_retries:
+                retries_other += 1
                 time.sleep(0.5)
                 continue
             _logger.warning(
